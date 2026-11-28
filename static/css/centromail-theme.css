@@ -232,9 +232,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html,
-    body,
-    body * {
+    html:where(:not([data-landing-motion])),
+    :where(:root:not([data-landing-motion])) body,
+    :where(:root:not([data-landing-motion])) body * {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         scroll-behavior: auto !important;

@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}CentroMail · Your conversations, together{% endblock %}
-{% block description %}Bring your email and messaging accounts together in CentroMail. Read, reply, and stay organised from one workspace.{% endblock %}
+{% block description %}Explore CentroMail's unified inbox, app conversations, Smart Cleanup, and customisable workspace. Try the interactive demos with sample data.{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/landing-stepper.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/landing-connections.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/landing-feature-demo.css') }}">
 <script src="{{ url_for('static', filename='js/landing.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/landing-stepper.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/landing-feature-demo.js') }}" defer></script>
 {% endblock %}
 {% block header %}
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -14,7 +19,7 @@
         </a>
         <div class="landing-nav-links">
             <a href="#features">Features</a>
-            <a href="#connections">Connections</a>
+            <a href="#connections">Integrations</a>
         </div>
         <div class="landing-nav-actions">
             <button class="m3e-icon-button m3e-icon-button--standard" id="landing-theme" type="button" aria-label="Switch colour theme">
@@ -32,56 +37,80 @@
 {% endblock %}
 {% block main_class %}landing-main page-content{% endblock %}
 {% block content %}
-<div class="landing-shell">
-    <section class="landing-hero" aria-labelledby="landing-title">
-        <div class="landing-hero-copy" data-landing-enter>
-            <h1 id="landing-title">All your conversations.<br><span>One clear space.</span></h1>
-            <p class="landing-intro">Bring your email and messaging accounts together. Read, reply, and stay organised from one workspace.</p>
+{% macro headline_line(text, offset=0) -%}
+    {%- set timing = namespace(index=offset) -%}
+    {%- for word in text.split(' ') -%}
+        <span class="landing-title-word">
+        {%- for char in word -%}
+            <span class="landing-title-character" style="--character-delay: {{ timing.index * 50 }}ms">{{ char }}</span>
+            {%- set timing.index = timing.index + 1 -%}
+        {%- endfor -%}
+        </span>
+        {%- if not loop.last -%}
+            <span class="landing-title-character" style="--character-delay: {{ timing.index * 50 }}ms"> </span>
+            {%- set timing.index = timing.index + 1 -%}
+        {%- endif -%}
+    {%- endfor -%}
+{%- endmacro %}
+{% set title_first = 'All your conversations.' %}
+{% set title_second = 'One clear space.' %}
+<div class="landing-snowfall" aria-hidden="true"></div>
+<section class="landing-hero" id="home" aria-labelledby="landing-title">
+    <svg class="landing-title-filter" xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+            <filter id="landing-liquid" x="-8%" y="-20%" width="116%" height="140%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency=".014 .05" numOctaves="1" seed="7" result="water">
+                    <animate attributeName="baseFrequency" values=".014 .05; .019 .036; .014 .05" dur="9s" repeatCount="indefinite" begin="indefinite" />
+                </feTurbulence>
+                <feDisplacementMap in="SourceGraphic" in2="water" scale="2" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+        </defs>
+    </svg>
+    <div class="landing-shell landing-hero-inner">
+        <div class="landing-hero-copy">
+            <h1 class="landing-title" id="landing-title">
+                <span class="sr-only">{{ title_first }} {{ title_second }}</span>
+                <span class="landing-title-line" aria-hidden="true">{{ headline_line(title_first) }}</span>
+                <span class="landing-title-line landing-title-accent" aria-hidden="true">{{ headline_line(title_second, title_first|length) }}</span>
+            </h1>
+            <p class="landing-intro">Bring your email accounts and connected chats into one workspace. Find the right message, reply from the right account, and clear out clutter when you’re ready.</p>
             <div class="landing-hero-actions">
                 <a class="m3e-button m3e-button--filled m3e-button--size-m" href="{{ url_for('dashboard' if g.user else 'register') }}">{{ 'Open your workspace' if g.user else 'Get started' }}<span class="m3e-icon" aria-hidden="true">arrow_forward</span></a>
-                <a class="m3e-button m3e-button--outlined m3e-button--size-m" href="#features">Explore features<span class="m3e-icon" aria-hidden="true">south</span></a>
+                <a class="m3e-button m3e-button--outlined m3e-button--size-m" href="#features">Try the demo<span class="m3e-icon" aria-hidden="true">south</span></a>
             </div>
         </div>
         <div class="landing-preview-wrap" data-landing-enter>
-            <div class="landing-preview" role="img" aria-label="Example CentroMail inbox with organised messages from Alex, Studio North, and Jamie. This is a sample, not your account.">
-                <div class="preview-topbar"><img class="preview-brand-image cm-brand-logo" src="{{ url_for('static', filename='images/Logo_compact.png') }}" alt="" width="88" height="40"><span class="preview-avatar">Y</span></div>
+            <div class="landing-preview" role="img" aria-label="Sample CentroMail workspace showing Gmail and Outlook messages in All inboxes.">
+                <div class="preview-topbar">
+                    <span class="preview-workspace-label"><span class="m3e-icon" aria-hidden="true">space_dashboard</span>Workspace preview</span>
+                    <span class="preview-avatar">Y</span>
+                </div>
                 <div class="preview-workspace">
-                    <div class="preview-rail" aria-hidden="true"><span class="preview-compose m3e-icon">edit</span><span class="preview-active m3e-icon">inbox</span><span class="m3e-icon">star</span><span class="m3e-icon">send</span><span class="m3e-icon">settings</span></div>
+                    <div class="preview-rail" aria-hidden="true"><span class="preview-compose m3e-icon">edit</span><span class="preview-active m3e-icon">inbox</span><span class="m3e-icon">star</span><span class="m3e-icon">forum</span><span class="m3e-icon">settings</span></div>
                     <div class="preview-inbox">
-                        <div class="preview-heading"><h2>Inbox</h2><span class="m3e-badge m3e-badge--large preview-count">3 new</span></div>
+                        <div class="preview-heading"><h2>All inboxes</h2><span class="preview-count">2 accounts</span></div>
                         <div class="preview-search"><span class="m3e-icon" aria-hidden="true">search</span>Search messages</div>
-                        <div class="preview-message preview-message-selected"><span class="preview-sender sender-green">A</span><div><strong>Alex Morgan<span>9:41</span></strong><p>Coffee this week?</p><small>Fancy a coffee and a catch-up?</small></div><span class="m3e-badge preview-unread"></span></div>
-                        <div class="preview-message"><span class="preview-sender sender-purple">S</span><div><strong>Studio North<span>9:12</span></strong><p>New designs</p><small>The new designs are ready for you.</small></div></div>
-                        <div class="preview-message"><span class="preview-sender sender-peach">J</span><div><strong>Jamie Chen<span>8:30</span></strong><p>Saturday plans</p><small>See you this weekend.</small></div></div>
+                        <div class="preview-message preview-message-selected"><span class="preview-sender sender-peach">A</span><div><strong>Alex Morgan<span>9:41</span></strong><p>Coffee this week?</p></div><img class="preview-provider" src="{{ url_for('static', filename='images/integrations/gmail.svg') }}" alt="" width="18" height="18"></div>
+                        <div class="preview-message"><span class="preview-sender sender-purple">S</span><div><strong>Studio North<span>9:12</span></strong><p>New designs</p></div><img class="preview-provider" src="{{ url_for('static', filename='images/integrations/outlook.svg') }}" alt="" width="18" height="18"></div>
+                        <div class="preview-message"><span class="preview-sender sender-green">J</span><div><strong>Jamie Chen<span>8:30</span></strong><p>Saturday plans</p></div><img class="preview-provider" src="{{ url_for('static', filename='images/integrations/gmail.svg') }}" alt="" width="18" height="18"></div>
                     </div>
                 </div>
             </div>
-            <p class="landing-preview-caption">Sample inbox</p>
         </div>
-    </section>
+    </div>
+</section>
 
-    <section class="landing-connections" id="connections" aria-labelledby="connections-title" data-landing-enter>
-        <h2 id="connections-title">Connect your accounts</h2>
-        <ul class="landing-provider-list" aria-label="Supported connections">
-            {% for key, label in [('gmail', 'Gmail'), ('telegram', 'Telegram'), ('whatsapp', 'WhatsApp Business'), ('discord', 'Discord')] %}
-            <li><img src="{{ url_for('static', filename='images/integrations/' ~ key ~ '.svg') }}" alt="" width="24" height="24" loading="lazy">{{ label }}</li>
-            {% endfor %}
-        </ul>
-    </section>
+<div class="landing-shell">
+    {% include '_landing_connections.html' %}
+    {% include '_landing_feature_demo.html' %}
 
-    <section class="landing-features" id="features" aria-labelledby="features-title">
-        <div class="landing-section-heading" data-landing-enter><h2 id="features-title">What you can do with CentroMail</h2></div>
-        <div class="landing-feature-grid">
-            <article class="landing-feature" data-landing-enter><span class="landing-feature-icon m3e-icon" aria-hidden="true">all_inbox</span><h3>Keep it organised</h3><p>Search your messages, star what matters, and manage your connected inboxes.</p></article>
-            <article class="landing-feature" data-landing-enter><span class="landing-feature-icon m3e-icon" aria-hidden="true">chat</span><h3>Stay in the conversation</h3><p>Read email threads and reply to messages from one workspace.</p></article>
-            <article class="landing-feature" data-landing-enter><span class="landing-feature-icon m3e-icon" aria-hidden="true">palette</span><h3>Make it yours</h3><p>Choose your theme, colours, and text size. Adjust motion to suit you.</p></article>
-        </div>
-    </section>
+    {% include '_landing_stepper.html' %}
 
     <section class="landing-faq" aria-labelledby="faq-title" data-landing-enter>
         <div><h2 id="faq-title">Frequently asked questions</h2></div>
         <div class="landing-questions">
-            <details><summary>What can I connect?<span class="m3e-icon" aria-hidden="true">add</span></summary><p>Connect Gmail, Microsoft email, or an IMAP account, plus Telegram, WhatsApp Business, and Discord. The integrations page lists other supported services and their setup requirements. Some connections need a developer account or access token.</p></details>
+            <details><summary>What can I connect?<span class="m3e-icon" aria-hidden="true">add</span></summary><p>See the <a href="#connections">integration catalog</a> for available and upcoming connections. Capabilities vary by service, and some connections require developer credentials or administrator approval.</p></details>
+            <details><summary>Can I try the workspace before signing up?<span class="m3e-icon" aria-hidden="true">add</span></summary><p>Yes. The <a href="#features">interactive demos</a> use sample messages, accounts, and settings that reset when you reload the page.</p></details>
             <details><summary>How does CentroMail handle my data?<span class="m3e-icon" aria-hidden="true">add</span></summary><p>CentroMail stores account details and cached messages in its application database, and talks to providers to load and send messages. You can disconnect integrations or delete your account in settings. Read our <a href="{{ url_for('privacy') }}">privacy policy</a> for the details.</p></details>
         </div>
     </section>
@@ -90,4 +119,9 @@
 {% endblock %}
 {% block footer %}
 <footer class="landing-footer landing-shell"><a class="landing-brand" href="{{ url_for('index') }}"><img class="cm-brand-logo" src="{{ url_for('static', filename='images/Logo_compact.png') }}" alt="CentroMail" width="100" height="46" loading="lazy"></a><nav aria-label="Legal links"><a href="{{ url_for('privacy') }}">Privacy policy</a><a href="{{ url_for('terms') }}">Terms of service</a>{% if logo_provider_enabled %}<a href="https://logo.dev" target="_blank" rel="noopener noreferrer">Logos by Logo.dev</a>{% endif %}</nav></footer>
+<nav class="landing-mobile-nav" aria-label="Landing page shortcuts">
+    <a class="m3e-button m3e-button--text" href="#home"><span class="m3e-icon" aria-hidden="true">home</span>Home</a>
+    <a class="m3e-button m3e-button--text" href="#features"><span class="m3e-icon" aria-hidden="true">widgets</span>Features</a>
+    <a class="m3e-button m3e-button--text" href="#connections"><span class="m3e-icon" aria-hidden="true">extension</span>Integrations</a>
+</nav>
 {% endblock %}

@@ -1,0 +1,75 @@
+{% set walkthrough_steps = [('connect', 'Connect accounts'), ('find', 'Find messages'), ('personalise', 'Make it yours')] %}
+{% set walkthrough_url = url_for('dashboard' if g.user else 'register') %}
+{% set walkthrough_cta = 'Open your workspace' if g.user else 'Get started' %}
+<section class="landing-walkthrough" id="walkthrough" aria-labelledby="walkthrough-title" data-landing-stepper>
+    <div class="landing-walkthrough-intro">
+        <h2 id="walkthrough-title">Set up your workspace</h2>
+        <p>Connect an account, find your messages, and choose how your workspace looks.</p>
+    </div>
+    <div class="landing-stepper">
+        <ol class="landing-stepper-progress" aria-label="Walkthrough steps" data-stepper-controls hidden>
+            {% for key, label in walkthrough_steps %}
+            <li>
+                <button class="m3e-button m3e-button--text landing-stepper-indicator" type="button" aria-controls="walkthrough-{{ key }}" data-stepper-indicator{% if loop.first %} aria-current="step"{% endif %}>
+                    <span class="landing-stepper-marker" aria-hidden="true">
+                        <span class="landing-stepper-number">{{ loop.index }}</span>
+                        <span class="m3e-icon landing-stepper-check">check</span>
+                    </span>
+                    {{ label }}
+                </button>
+            </li>
+            {% endfor %}
+        </ol>
+
+        <div class="landing-stepper-viewport" data-stepper-viewport>
+            <article class="landing-stepper-panel" id="walkthrough-connect" data-stepper-panel>
+                <div>
+                    <h3>Connect the accounts you use</h3>
+                    <p>Choose a supported email or messaging service in Integrations and follow its setup instructions.</p>
+                </div>
+                <div class="landing-stepper-visual" aria-hidden="true">
+                    {% for key, label in [('gmail', 'Gmail'), ('outlook', 'Outlook'), ('telegram', 'Telegram')] %}
+                    <span><img src="{{ url_for('static', filename='images/integrations/' ~ key ~ '.svg') }}" alt="" width="22" height="22" loading="lazy">{{ label }}</span>
+                    {% endfor %}
+                </div>
+            </article>
+            <article class="landing-stepper-panel" id="walkthrough-find" data-stepper-panel>
+                <div>
+                    <h3>Find the right message</h3>
+                    <p>Search your inbox to pick up a thread, or star a message to keep it handy.</p>
+                </div>
+                <div class="landing-stepper-visual" aria-hidden="true">
+                    <span><span class="m3e-icon">search</span>Weekend plans</span>
+                    <span><span class="m3e-icon">star</span>Starred</span>
+                </div>
+            </article>
+            <article class="landing-stepper-panel" id="walkthrough-personalise" data-stepper-panel>
+                <div>
+                    <h3>Make it yours</h3>
+                    <p>Adjust colour, text size, and motion in Appearance to make your workspace more comfortable.</p>
+                </div>
+                <div class="landing-stepper-visual" aria-hidden="true">
+                    <span><span class="m3e-icon">palette</span>Colour</span>
+                    <span><span class="m3e-icon">text_fields</span>Text</span>
+                    <span><span class="m3e-icon">motion_photos_on</span>Motion</span>
+                </div>
+            </article>
+            <article class="landing-stepper-panel" data-stepper-panel hidden>
+                <div>
+                    <h3 data-stepper-complete tabindex="-1">Ready to try CentroMail?</h3>
+                    <p>{{ 'Open your workspace to manage your accounts.' if g.user else 'Create an account to start connecting your inboxes.' }}</p>
+                </div>
+                <div class="landing-stepper-visual landing-stepper-finished" aria-hidden="true"><span class="m3e-icon">check_circle</span></div>
+            </article>
+        </div>
+
+        <div class="landing-stepper-actions" data-stepper-controls hidden>
+            <button class="m3e-button m3e-button--text" type="button" data-stepper-back disabled>Back</button>
+            <button class="m3e-button m3e-button--filled" type="button" data-stepper-next>Continue</button>
+            <button class="m3e-button m3e-button--text" type="button" data-stepper-restart hidden>Restart tour</button>
+            <a class="m3e-button m3e-button--filled" href="{{ walkthrough_url }}" data-stepper-cta hidden>{{ walkthrough_cta }}</a>
+        </div>
+        <a class="m3e-button m3e-button--filled landing-stepper-fallback" href="{{ walkthrough_url }}" data-stepper-fallback>{{ walkthrough_cta }}</a>
+        <span class="landing-stepper-status" role="status" data-stepper-status></span>
+    </div>
+</section>

@@ -3,7 +3,8 @@
         if (!Element.prototype.animate) return;
         const root = document.documentElement;
         const deviceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-        const reduced = () => deviceMotion.matches || root.classList.contains('reduce-motion');
+        const fullLandingMotion = root.dataset.landingMotion === 'full';
+        const reduced = () => !fullLandingMotion && (deviceMotion.matches || root.classList.contains('reduce-motion'));
         const enabled = family => !reduced() && (!family || root.dataset[`cm${family[0].toUpperCase()}${family.slice(1)}Motion`] !== 'false');
         const active = new Map();
         const seen = new WeakSet(), observed = new WeakSet(), loadedMedia = new WeakSet();
@@ -22,7 +23,8 @@
             const token = ['copy', 'send', 'selection', 'hover', 'press', 'drag'].includes(family) ? 'fast-spatial' : ['notification', 'media', 'focus', 'theme', 'control'].includes(family) ? 'fast-effects' : 'default-spatial';
             const style = getComputedStyle(root);
             const raw = style.getPropertyValue?.(`--m3e-sys-motion-spring-${token}-duration`).trim() || '340ms';
-            return {duration: parseFloat(raw) * (raw.endsWith('ms') ? 1 : 1000), easing: style.getPropertyValue?.(`--m3e-sys-motion-spring-${token}-easing`).trim() || 'cubic-bezier(.2,0,0,1)'};
+            const duration = parseFloat(raw) * (raw.endsWith('ms') ? 1 : 1000);
+            return {duration: fullLandingMotion && duration === 0 ? 340 : duration, easing: style.getPropertyValue?.(`--m3e-sys-motion-spring-${token}-easing`).trim() || 'cubic-bezier(.2,0,0,1)'};
         };
         const animate = (element, family, keyframes, options = {}) => {
             if (!enabled(family) || !visible(element) || document.hidden) return;

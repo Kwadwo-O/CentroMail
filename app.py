@@ -2149,7 +2149,11 @@ def google_callback_uri():
 
 @app.route('/')
 def index():
-    return render_template('landing.html')
+    landing_integrations = [
+        {**app_spec, 'upcoming': app_spec['key'] in integration_catalog.PLACEHOLDER_PROVIDERS}
+        for app_spec in integration_catalog.APPS
+    ]
+    return render_template('landing.html', landing_integrations=landing_integrations)
 
 @app.get('/onboarding')
 def onboarding():

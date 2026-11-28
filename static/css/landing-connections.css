@@ -1,0 +1,148 @@
+.landing-connections {
+    --landing-provider-gap: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 20px 8px;
+    padding: clamp(18px, 3vw, 34px);
+    border: 1px solid var(--border);
+    border-radius: var(--cm-panel-radius);
+    background: var(--surface-container-low);
+    scroll-margin-top: 100px;
+}
+
+:root[data-theme] .landing-connections-heading h2 {
+    margin: 0;
+    font-size: calc(clamp(1.55rem, 3vw, 2.125rem) * var(--cm-heading-scale));
+    letter-spacing: -.04em;
+    line-height: 1.12;
+}
+
+.landing-connections-heading p {
+    margin: 8px 0 0;
+    color: var(--muted);
+}
+
+.landing-ticker { grid-column: 1 / -1; min-width: 0; }
+.landing-ticker-toggle { justify-self: end; align-self: start; }
+
+.landing-provider-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--landing-provider-gap);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.landing-provider-list[data-ticker-copy] { display: none; }
+
+.landing-ticker[data-running] {
+    container-type: inline-size;
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent, #000 min(38px, 9%), #000 max(calc(100% - 38px), 91%), transparent);
+}
+
+.landing-ticker[data-running] .landing-ticker-track {
+    display: flex;
+    width: max-content;
+    animation: landing-marquee var(--landing-ticker-duration, 63s) linear infinite;
+}
+
+.landing-ticker[data-running] .landing-provider-list {
+    display: flex;
+    flex: none;
+    flex-wrap: nowrap;
+    min-width: 100cqw;
+    justify-content: space-around;
+    padding-inline: calc(var(--landing-provider-gap) / 2);
+    white-space: nowrap;
+}
+
+.landing-ticker[data-running]:is(:hover, :focus-within, [data-paused], [data-offscreen]) .landing-ticker-track {
+    animation-play-state: paused;
+}
+
+@keyframes landing-marquee { to { transform: translateX(-50%); } }
+
+.landing-provider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: 7px 15px 7px 7px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: .9375rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.landing-app-logo {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+    border-radius: 50%;
+    background: #fff;
+}
+
+.landing-app-logo img { object-fit: contain; }
+.landing-provider-upcoming { border-style: dashed; background: var(--surface-container-low); }
+.landing-provider small { display: block; color: var(--primary); font-size: .75rem; }
+
+.landing-app-directory {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--border);
+}
+
+.landing-app-directory summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    margin-block-start: 6px;
+    padding-inline: 10px;
+    border-radius: var(--cm-control-radius);
+    cursor: pointer;
+    list-style: none;
+    font-weight: 650;
+}
+
+.landing-app-directory summary::-webkit-details-marker { display: none; }
+.landing-app-directory summary:hover { background: var(--surface-container); }
+.landing-app-directory summary > .m3e-icon { color: var(--primary); }
+.landing-app-directory-arrow { margin-inline-start: auto; transition: rotate 180ms ease; }
+.landing-app-directory[open] .landing-app-directory-arrow { rotate: 180deg; }
+
+.landing-app-group { margin-block-start: 20px; }
+
+:root[data-theme] .landing-app-group h3 {
+    margin: 0 0 10px;
+    font-size: calc(1rem * var(--cm-heading-scale));
+}
+
+.landing-app-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.landing-app-grid li {
+    display: flex;
+    align-items: start;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--cm-control-radius);
+    background: var(--surface);
+}
+
+.landing-app-grid p { margin: 2px 0 0; font-size: .875rem; color: var(--muted); }
+.landing-app-grid-upcoming li { align-items: center; border-style: dashed; }

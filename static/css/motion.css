@@ -124,10 +124,12 @@ dialog[open]::backdrop { animation: cm-backdrop-enter var(--cm-panel-time) ease 
 :root[data-cm-hover-motion="false"] .m3e-button:hover { box-shadow: var(--_m3e-button-shadow); }
 :root[data-cm-control-motion="false"] :is(.cm-color-swatch, .color-swatch)[aria-pressed="true"] { scale: 1; }
 
-:root.reduce-motion *, :root.reduce-motion *::before, :root.reduce-motion *::after {
+:root.reduce-motion:where(:not([data-landing-motion])) *,
+:root.reduce-motion:where(:not([data-landing-motion])) *::before,
+:root.reduce-motion:where(:not([data-landing-motion])) *::after {
     animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
-:root.reduce-motion :is(.button, .m3e-button, .m3e-icon-button, .icon-button, .cm-nav-icon, .dashboard-action, .dashboard-action > .m3e-icon, .color-swatch, .cm-color-swatch, .cm-picker-service, button.cm-connected-item) { scale: 1 !important; translate: none !important; }
+:root.reduce-motion:where(:not([data-landing-motion])) :is(.button, .m3e-button, .m3e-icon-button, .icon-button, .cm-nav-icon, .dashboard-action, .dashboard-action > .m3e-icon, .color-swatch, .cm-color-swatch, .cm-picker-service, button.cm-connected-item) { scale: 1 !important; translate: none !important; }
 @media (prefers-reduced-motion: reduce) {
     :is(m3e-menu, .m3e-menu, m3e-tooltip, .m3e-tooltip, m3e-snackbar-host, .m3e-snackbar-host) {
         --m3e-sys-motion-spring-fast-spatial-duration: 0ms;
@@ -135,8 +137,12 @@ dialog[open]::backdrop { animation: cm-backdrop-enter var(--cm-panel-time) ease 
         --m3e-sys-motion-spring-default-spatial-duration: 0ms;
         --m3e-sys-motion-spring-default-effects-duration: 0ms;
     }
-    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-    :root[data-theme] :is(.button, .m3e-button, .m3e-icon-button, .icon-button, .cm-nav-icon, .dashboard-action, .dashboard-action > .m3e-icon, .color-swatch, .cm-color-swatch, .cm-picker-service, button.cm-connected-item) { scale: 1 !important; translate: none !important; }
+    :where(:not([data-landing-motion], [data-landing-motion] *)),
+    :where(:not([data-landing-motion], [data-landing-motion] *))::before,
+    :where(:not([data-landing-motion], [data-landing-motion] *))::after {
+        animation: none !important; transition: none !important; scroll-behavior: auto !important;
+    }
+    :root[data-theme]:where(:not([data-landing-motion])) :is(.button, .m3e-button, .m3e-icon-button, .icon-button, .cm-nav-icon, .dashboard-action, .dashboard-action > .m3e-icon, .color-swatch, .cm-color-swatch, .cm-picker-service, button.cm-connected-item) { scale: 1 !important; translate: none !important; }
     .m3e-snackbar-host__item { scale: 1 !important; opacity: 1 !important; }
     :is(.m3e-menu, .m3e-tooltip)[data-driven] { scale: 1 !important; opacity: 1 !important; }
 }

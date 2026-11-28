@@ -1,0 +1,200 @@
+{% set demo_tabs = [
+    ('inbox', 'all_inbox', 'Inbox'),
+    ('conversations', 'forum', 'Conversations'),
+    ('apps', 'apps', 'Apps'),
+    ('cleanup', 'cleaning_services', 'Smart Cleanup'),
+    ('appearance', 'palette', 'Appearance')
+] %}
+<section id="features" class="landing-demo" aria-labelledby="features-title" data-landing-demo>
+    <header class="landing-demo-heading" data-landing-enter>
+        <h2 id="features-title">Try the workspace</h2>
+        <p>Explore the tools with sample messages before connecting an account.</p>
+    </header>
+
+    <div class="landing-demo-tabs" aria-label="Workspace features" data-demo-tabs hidden>
+        {% for key, icon, label in demo_tabs %}
+        <button class="m3e-button {{ 'm3e-button--tonal' if loop.first else 'm3e-button--text' }} landing-demo-tab"
+                id="demo-tab-{{ key }}" type="button" aria-controls="demo-panel-{{ key }}" data-demo-tab>
+            <span class="m3e-icon" aria-hidden="true">{{ icon }}</span>{{ label }}
+        </button>
+        {% endfor %}
+    </div>
+
+    <article class="landing-demo-panel" id="demo-panel-inbox" data-demo-panel>
+        <div class="landing-demo-copy">
+            <h3>One inbox, multiple accounts</h3>
+            <p>Read Gmail, Outlook and IMAP mail together in All inboxes, or switch to an individual account. Each message keeps its source.</p>
+            <ul>
+                <li>Search email and sort loaded messages by date, sender, or subject.</li>
+                <li>Combine filters for read status, stars, replyability, and dates. Browse Gmail categories where available.</li>
+                <li>Select messages to archive, trash, or update in bulk when supported.</li>
+            </ul>
+        </div>
+        <div class="landing-demo-preview">
+            <header class="landing-demo-preview-head">
+                <h4><span class="m3e-icon" aria-hidden="true">all_inbox</span>All inboxes</h4><span>Sample inbox</span>
+            </header>
+            <div class="landing-demo-inbox-tools" data-demo-controls hidden>
+                <label class="landing-demo-search">
+                    <span class="m3e-icon" aria-hidden="true">search</span>
+                    <span class="sr-only">Search sample inbox</span>
+                    <input type="search" placeholder="Search sample inbox" autocomplete="off" data-demo-search>
+                </label>
+                <label class="landing-demo-source">
+                    <span class="sr-only">Filter by sample account</span>
+                    <select data-demo-source>
+                        <option value="all">All accounts</option>
+                        <option value="gmail">Gmail</option>
+                        <option value="outlook">Outlook</option>
+                        <option value="imap">IMAP</option>
+                    </select>
+                </label>
+                <button class="m3e-button m3e-button--outlined landing-demo-star-filter" type="button" aria-pressed="false" data-demo-star-filter>
+                    <span class="m3e-icon" aria-hidden="true">star</span>Starred
+                </button>
+            </div>
+            <ul class="landing-demo-mail">
+                {% for account, provider, sender, subject, excerpt, starred in [
+                    ('gmail', 'Gmail', 'Studio North', 'Summer artwork', 'The final files are ready for review.', true),
+                    ('outlook', 'Outlook', 'Maya Patel', 'Friday project notes', 'Here is a quick recap and the next steps.', false),
+                    ('imap', 'IMAP', 'Alex Morgan', 'Coffee on Saturday?', 'How does eleven at the usual place sound?', false)
+                ] %}
+                <li class="landing-demo-mail-row" data-demo-message data-demo-account="{{ account }}" data-sample-text="{{ provider }} {{ sender }} {{ subject }} {{ excerpt }}">
+                    <span class="landing-demo-provider-icon"><img src="{{ url_for('static', filename='images/integrations/' ~ account ~ '.svg') }}" loading="lazy" alt="" width="21" height="21"></span>
+                    <div><strong>{{ sender }}</strong><p>{{ subject }}</p><small>{{ excerpt }}</small></div>
+                    <span class="landing-demo-account">{{ provider }}</span>
+                    <button type="button" class="m3e-icon-button m3e-icon-button--standard landing-demo-mail-star" aria-label="Star {{ subject }}" aria-pressed="{{ 'true' if starred else 'false' }}" data-demo-star hidden><span class="m3e-icon" aria-hidden="true">star</span></button>
+                </li>
+                {% endfor %}
+            </ul>
+            <p class="landing-demo-empty" data-demo-empty hidden>No sample messages match. Try another search or filter.</p>
+            <p class="sr-only" role="status" data-demo-inbox-status></p>
+        </div>
+    </article>
+
+    <article class="landing-demo-panel" id="demo-panel-conversations" data-demo-panel>
+        <div class="landing-demo-copy">
+            <h3>Pick up where you left off</h3>
+            <p>Open a conversation to read earlier messages alongside the latest reply. Compose or reply from the correct account.</p>
+            <ul>
+                <li>Expand previous messages in a thread and keep a draft when you close the composer.</li>
+                <li>Read in a resizable message pane and reposition Reply.</li>
+                <li>Copy recognised verification codes from supported email messages.</li>
+            </ul>
+        </div>
+        <div class="landing-demo-preview">
+            <header class="landing-demo-preview-head">
+                <h4><span class="m3e-icon" aria-hidden="true">forum</span>Summer artwork</h4><span>Sample thread</span>
+            </header>
+            <details class="landing-demo-thread-history">
+                <summary><span class="m3e-icon" aria-hidden="true">expand_more</span>Show earlier email</summary>
+                <p><strong>You</strong> · Are the final artwork files ready?</p>
+            </details>
+            <div class="landing-demo-thread-message"><strong>Studio North</strong><p>Yes, the final files are ready for review. Let me know if you need another size.</p></div>
+            <div class="landing-demo-thread-message landing-demo-thread-reply" data-demo-reply-preview hidden>
+                <strong>You · Sample reply</strong><p data-demo-reply-text></p>
+            </div>
+            <form class="landing-demo-reply" data-demo-reply data-demo-controls hidden>
+                <label>
+                    <span class="sr-only">Write a sample reply</span>
+                    <input type="text" placeholder="Write a sample reply" maxlength="180" autocomplete="off" required>
+                </label>
+                <button type="submit" class="m3e-button m3e-button--tonal"><span class="m3e-icon" aria-hidden="true">reply</span>Add reply</button>
+            </form>
+            <span class="sr-only" role="status" data-demo-reply-status></span>
+        </div>
+    </article>
+
+    <article class="landing-demo-panel" id="demo-panel-apps" data-demo-panel>
+        <div class="landing-demo-copy">
+            <h3>Switch from email to chat</h3>
+            <p>Open the Apps workspace for connected messaging services. Available actions depend on the service and the permissions you grant.</p>
+            <ul>
+                <li>Read and reply in Telegram chats, Google Chat spaces, and Microsoft Teams chats or channels.</li>
+                <li>Use Telegram topics, files, and message actions. Google Chat supports attachments, reactions, and editing your own messages.</li>
+                <li>Use Discord bot channels or WhatsApp Business messaging. Slack supports channel sending.</li>
+            </ul>
+        </div>
+        <div class="landing-demo-preview">
+            <header class="landing-demo-preview-head">
+                <h4><span class="m3e-icon" aria-hidden="true">apps</span>Apps workspace</h4><span>Sample chats</span>
+            </header>
+            <label class="landing-demo-app-picker" data-demo-controls hidden>
+                <span>Connected app</span>
+                <select data-demo-app-select>
+                    <option value="telegram">Telegram</option>
+                    <option value="google-chat">Google Chat</option>
+                    <option value="teams">Microsoft Teams</option>
+                </select>
+            </label>
+            {% for key, label, chat, sender, message in [
+                ('telegram', 'Telegram', 'Design notes', 'Alex', 'I dropped the latest mockups in the chat.'),
+                ('google-chat', 'Google Chat', 'Launch team', 'Maya', 'The review is booked for Thursday.'),
+                ('teams', 'Microsoft Teams', 'Studio / General', 'Sam', 'The notes from today are ready.')
+            ] %}
+            <div class="landing-demo-app" data-demo-app="{{ key }}">
+                <div class="landing-demo-app-title"><img src="{{ url_for('static', filename='images/integrations/' ~ key ~ '.svg') }}" alt="" loading="lazy" width="22" height="22"><strong>{{ chat }}</strong><span>{{ label }}</span></div>
+                <p class="landing-demo-chat-bubble"><strong>{{ sender }}</strong>{{ message }}</p>
+            </div>
+            {% endfor %}
+        </div>
+    </article>
+
+    <article class="landing-demo-panel" id="demo-panel-cleanup" data-demo-panel>
+        <div class="landing-demo-copy">
+            <h3>Make room in your Gmail inbox</h3>
+            <p>Smart Cleanup previews up to 500 promotional emails and skips starred and important messages. Choose what to move to Gmail Trash after reviewing the results.</p>
+            <ul>
+                <li>Preview the scan before any changes are made.</li>
+                <li>Review individual messages and select the ones you want to remove.</li>
+                <li>Promotional scans are available for Gmail accounts.</li>
+            </ul>
+        </div>
+        <div class="landing-demo-preview">
+            <header class="landing-demo-preview-head">
+                <h4><span class="m3e-icon" aria-hidden="true">cleaning_services</span>Promotional emails</h4><span>Sample scan</span>
+            </header>
+            <div class="landing-demo-cleanup-tools" data-demo-controls hidden>
+                <button class="m3e-button m3e-button--tonal" type="button" aria-controls="demo-cleanup-results" aria-expanded="false" data-demo-scan><span class="m3e-icon" aria-hidden="true">search</span>Preview sample scan</button>
+            </div>
+            <div class="landing-demo-cleanup-results" id="demo-cleanup-results" data-demo-cleanup-results>
+                <p><strong>2 sample promotions</strong> · Ready for review</p>
+                <ul>
+                    <li><span class="m3e-icon" aria-hidden="true">sell</span>Weekend sale at Linden Shop</li>
+                    <li><span class="m3e-icon" aria-hidden="true">sell</span>New arrivals from Field Notes</li>
+                </ul>
+            </div>
+        </div>
+    </article>
+
+    <article class="landing-demo-panel" id="demo-panel-appearance" data-demo-panel>
+        <div class="landing-demo-copy">
+            <h3>Set up the workspace your way</h3>
+            <p>Adjust theme, colours, text size, spacing, and motion. Choose how navigation, the reading pane, and message lists fit your workflow.</p>
+            <ul>
+                <li>Choose a navigation bar, rail, or drawer and use keyboard shortcuts for common actions.</li>
+                <li>Export, import, or reset preferences. Manage connections and account data from settings.</li>
+            </ul>
+        </div>
+        <div class="landing-demo-preview" data-demo-appearance>
+            <header class="landing-demo-preview-head">
+                <h4><span class="m3e-icon" aria-hidden="true">palette</span>Appearance</h4><span>Sample settings</span>
+            </header>
+            <div class="landing-demo-swatches" data-demo-controls hidden>
+                <span>Accent colour</span>
+                <div role="group" aria-label="Sample accent colour">
+                    {% for key, name in [('apricot', 'Apricot'), ('plum', 'Plum'), ('ocean', 'Ocean')] %}
+                    <button class="m3e-icon-button m3e-icon-button--standard landing-demo-swatch" type="button" aria-label="{{ name }}"
+                            aria-pressed="{{ 'true' if loop.first else 'false' }}" data-demo-swatch="{{ key }}">
+                        <span class="m3e-icon" aria-hidden="true">check</span>
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="landing-demo-appearance-sample" data-demo-palette="apricot">
+                <div><span class="m3e-icon" aria-hidden="true">inbox</span><strong>Inbox</strong><span>3 new</span></div>
+                <p><span class="m3e-icon" aria-hidden="true">star</span> Friday project notes</p>
+            </div>
+        </div>
+    </article>
+</section>

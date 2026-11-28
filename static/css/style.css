@@ -28,9 +28,9 @@ body {
 :root[data-corners] .settings-section,
 :root[data-corners] .settings-danger { border-radius: var(--cm-radius); }
 
-:root.reduce-motion *,
-:root.reduce-motion *::before,
-:root.reduce-motion *::after {
+:root.reduce-motion:where(:not([data-landing-motion])) *,
+:root.reduce-motion:where(:not([data-landing-motion])) *::before,
+:root.reduce-motion:where(:not([data-landing-motion])) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;

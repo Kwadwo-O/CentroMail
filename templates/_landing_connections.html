@@ -1,0 +1,63 @@
+{% macro provider_logo(app, lazy=false) -%}
+    <span class="landing-app-logo">
+        <img src="{{ url_for('static', filename='images/integrations/' ~ app.key ~ '.svg') }}" alt="" width="24" height="24"{% if lazy %} loading="lazy"{% endif %}>
+    </span>
+{%- endmacro %}
+{% set available_apps = landing_integrations|rejectattr('upcoming')|list %}
+{% set upcoming_apps = landing_integrations|selectattr('upcoming')|list %}
+<section class="landing-connections" id="connections" aria-labelledby="connections-title" data-landing-enter>
+    <div class="landing-connections-heading">
+        <h2 id="connections-title">Connect the apps you use</h2>
+        <p>Explore email, messaging and social integrations. Setup and permissions vary by service.</p>
+    </div>
+    <button class="m3e-icon-button m3e-icon-button--standard landing-ticker-toggle" type="button" aria-controls="landing-ticker" aria-label="Pause integrations ticker" title="Pause integrations ticker" data-ticker-toggle hidden>
+        <span class="m3e-icon" aria-hidden="true">pause</span>
+    </button>
+    <div class="landing-ticker" id="landing-ticker" style="--landing-ticker-duration: {{ landing_integrations|length * 3.5 }}s">
+        <div class="landing-ticker-track">
+            {% for duplicate in [false, true] %}
+            <ul class="landing-provider-list" role="list"{% if duplicate %} data-ticker-copy aria-hidden="true"{% else %} aria-label="Current and upcoming integrations"{% endif %}>
+                {% for app in available_apps + upcoming_apps %}
+                <li class="landing-provider{% if app.upcoming %} landing-provider-upcoming{% endif %}" data-provider="{{ app.key }}" data-availability="{{ 'upcoming' if app.upcoming else 'available' }}">
+                    {{ provider_logo(app) }}
+                    <span>{{ app.name }}{% if app.upcoming %}<small>Coming soon</small>{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endfor %}
+        </div>
+    </div>
+    <details class="landing-app-directory">
+        <summary>
+            <span class="m3e-icon" aria-hidden="true">apps</span>
+            Browse all integrations
+            <span class="m3e-icon landing-app-directory-arrow" aria-hidden="true">expand_more</span>
+        </summary>
+        {% for category, label in [('email', 'Email'), ('messages', 'Messaging'), ('social', 'Social')] %}
+            {% set apps = available_apps|selectattr('category', 'equalto', category)|list %}
+            {% if apps %}
+            <div class="landing-app-group">
+                <h3>{{ label }}</h3>
+                <ul class="landing-app-grid" role="list">
+                    {% for app in apps %}
+                    <li>
+                        {{ provider_logo(app, lazy=true) }}
+                        <div><strong>{{ app.name }}</strong><p>{{ app.summary }}</p></div>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        {% endfor %}
+        {% if upcoming_apps %}
+        <div class="landing-app-group">
+            <h3>Coming soon</h3>
+            <ul class="landing-app-grid landing-app-grid-upcoming" role="list">
+                {% for app in upcoming_apps %}
+                <li>{{ provider_logo(app, lazy=true) }}<strong>{{ app.name }}</strong></li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </details>
+</section>

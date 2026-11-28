@@ -5,7 +5,7 @@
 :root[data-theme] h1 { font-size:calc(2.5rem * var(--cm-heading-scale)); }
 :root[data-theme] h2 { font-size:calc(1.5rem * var(--cm-heading-scale)); }
 :root[data-theme] h3 { font-size:calc(1.25rem * var(--cm-heading-scale)); }
-:root[data-theme] .landing-hero h1 { font-size:clamp(calc(2.5rem * var(--cm-heading-scale)),4.1vw,calc(3.75rem * var(--cm-heading-scale))); }
+:root[data-theme] .landing-hero .landing-title { font-size:calc(var(--landing-title-size) * var(--cm-heading-scale)); }
 :root[data-theme] .form-panel h1 { font-size:calc(2.1rem * var(--cm-heading-scale)); }
 :root[data-theme] .reader-subject { font-size:calc(1.5rem * var(--cm-heading-scale)); }
 :root[data-cm-underline-links=true] a:not(.m3e-button,.m3e-icon-button,.nav-link,.brand,.landing-brand,.message-details,.mail-nav-link,.dashboard-nav-link) { text-decoration:underline; text-underline-offset:3px; }
@@ -36,7 +36,7 @@
 :root[data-theme] :where(a,button,summary,input:not(.m3e-text-field__input),textarea,select):focus-visible { outline-width:var(--cm-focus-width); }
 :root[data-theme] .settings-switch-control input:focus-visible + .switch-track { outline-width:var(--cm-focus-width); }
 :root[data-cm-hover-motion=false] :is(.m3e-button,.m3e-icon-button,.icon-button,.dashboard-action):hover { translate:none; scale:1; }
-:root[data-cm-smooth-scroll=false] *, :root.reduce-motion * { scroll-behavior:auto !important; }
+:root[data-cm-smooth-scroll=false] *, :root.reduce-motion:where(:not([data-landing-motion])) * { scroll-behavior:auto !important; }
 :root[data-theme] .cm-loading-shell .m3e-loading-indicator { --m3e-comp-loading-indicator-container-width:var(--cm-loader-size); --m3e-comp-loading-indicator-container-height:var(--cm-loader-size); }
 :root[data-cm-message-preview=false] .message-preview { display:none; }
 :root[data-cm-sender-avatar=false] .message .sender-avatar { display:none; }
@@ -53,7 +53,7 @@
 :root[data-cm-dashboard-actions=false] .dashboard-panel,
 :root[data-cm-dashboard-tips=false] .dashboard-tip { display:none; }
 :root[data-cm-landing-decoration=false] .landing-preview-wrap { display:none; }
-:root[data-cm-landing-decoration=false] .landing-hero { grid-template-columns:1fr; }
+:root[data-cm-landing-decoration=false] .landing-hero-inner { grid-template-columns:1fr; }
 :root[data-cm-auth-decoration=false] .auth-shapes { display:none; }
 :root[data-theme] .cm-brand-logo { width:calc(132px * var(--cm-logo-size)); height:auto; object-fit:contain; max-height:72px; }
 :root[data-cm-integration-guides=false] .integration-guide:not(#email-server-details) { display:none; }
