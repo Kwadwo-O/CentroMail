@@ -2,7 +2,7 @@
 
 Teams connects to an existing CentroMail account through Microsoft Graph OAuth. Use a Microsoft **work or school account**. Personal Teams accounts are not supported by these Graph endpoints.
 
-In Microsoft Entra, use the same application registration and client secret as Outlook, or create a web application registration. Add this **Web** redirect URI:
+In Microsoft Entra, use the same application registration and client secret as Outlook, or create a web application registration. Under **Authentication → Add a platform → Web**, add this exact redirect URI:
 
 ```text
 http://localhost:5000/auth/teams/callback
@@ -17,7 +17,9 @@ MICROSOFT_TENANT=organizations
 MICROSOFT_TEAMS_REDIRECT_URI=http://localhost:5000/auth/teams/callback
 ```
 
-An existing `common` tenant setting also works for work or school accounts. Keep the browser and redirect URI on the same hostname and port. Teams has its own callback; keep the existing Outlook redirect URI registered too.
+An existing `common` tenant setting also works for work or school accounts. Keep the browser and redirect URI on the same hostname and port. Teams has its own callback; keep the existing Outlook redirect URI registered too. For local setup, use `http://localhost:5000/auth/teams/callback` exactly (no trailing slash), and open CentroMail at `http://localhost:5000`. If `MICROSOFT_TEAMS_REDIRECT_URI` is set in `.env`, it must match the URI registered in Entra character-for-character. Do not register this as a **Single-page application** or **Mobile and desktop applications** redirect.
+
+If the callback reports that Teams could not be connected, check the CentroMail server terminal for the logged OAuth/Graph error. Confirm `MICROSOFT_CLIENT_SECRET` contains the secret **value** (not its ID) and has not expired, the app supports work or school accounts, and an administrator has granted consent for any permissions requiring it. Restart CentroMail after changing `.env`.
 
 Add these Microsoft Graph **delegated** permissions:
 

@@ -3166,7 +3166,16 @@ def teams_connect():
     if not app.config['MICROSOFT_CLIENT_ID'] or not app.config['MICROSOFT_CLIENT_SECRET']:
         flash('Microsoft Teams sign-in is not configured. See the Microsoft Teams setup guide.', 'error')
         return redirect(url_for('integrations'))
-    callback_uri = app.config['MICROSOFT_TEAMS_REDIRECT_URI'] or url_for('teams_callback', _external=True)
+    callback_uri = app.config['MICROSOFT_TEAMS_REDIRECT_URI']
+    if not callback_uri:
+        callback_uri = url_for('teams_callback', _external=True)
+        callback = urlparse(callback_uri)
+        if callback.hostname in {'localhost', '127.0.0.1', '::1'}:
+            callback_uri = (
+                f'{callback.scheme}://localhost'
+                f'{":" + str(callback.port) if callback.port else ""}'
+                f'{url_for("teams_callback")}'
+            )
     callback, origin = urlparse(callback_uri), urlparse(request.host_url)
     if callback.hostname in {'localhost', '127.0.0.1', '::1'} and origin.hostname in {'localhost', '127.0.0.1', '::1'} and callback.scheme == origin.scheme and callback.port == origin.port and callback.netloc != origin.netloc:
         return redirect(f'{callback.scheme}://{callback.netloc}{url_for("teams_connect")}')
@@ -3189,8 +3198,25 @@ def teams_callback():
         save_integration(g.user['id'], 'teams', {'stage': 'connected', 'token': token,
             'account': {'id': profile['id'], 'name': profile.get('displayName') or 'Microsoft Teams',
                 'email': profile.get('mail') or profile.get('userPrincipalName') or ''}})
-    except (OAuthError, requests.RequestException, ValueError, KeyError, TypeError, RuntimeError):
-        flash('Microsoft Teams could not be connected. Check the app registration and organisation consent, then try again.', 'error')
+    except (OAuthError, requests.RequestException, ValueError, KeyError, TypeError, RuntimeError) as error:
+        app.logger.exception("Microsoft Teams OAuth callback failed")
+        message = 'Microsoft Teams could not be connected. Check the app registration and organisation consent, then try again.'
+        if isinstance(error, OAuthError):
+            oauth_error = str(getattr(error, 'error', '')).lower()
+            if oauth_error == 'invalid_client':
+                message = 'Microsoft rejected the app credentials. Verify the client ID and that MICROSOFT_CLIENT_SECRET is the secret value, not its ID, and has not expired.'
+            elif oauth_error in {'invalid_scope', 'unauthorized_client'}:
+                message = 'Microsoft rejected the Teams OAuth configuration. Check the app account type and delegated Graph permissions in docs/teams-setup.md.'
+            elif oauth_error in {'access_denied', 'consent_required'}:
+                message = 'Microsoft Teams access was denied. Retry and grant the requested permissions; your organisation may require administrator consent.'
+            elif oauth_error == 'invalid_grant':
+                message = 'Microsoft rejected the sign-in response. Confirm the Teams redirect URI matches the registered Web URI exactly, then restart sign-in.'
+        elif isinstance(error, requests.HTTPError) and error.response is not None:
+            if error.response.status_code == 401:
+                message = 'Microsoft rejected the Teams access token. Retry the connection and sign in again.'
+            elif error.response.status_code == 403:
+                message = 'Microsoft denied Teams access. Check delegated Graph permissions and grant administrator consent if your organisation requires it.'
+        flash(message, 'error')
     else:
         flash('Microsoft Teams connected. Open Apps to browse chats and team channels.', 'success')
     return redirect(url_for('integrations'))

@@ -122,5 +122,42 @@ class TeamsTests(IntegrationFixture):
             self.assertEqual(self.client.get('/auth/teams/callback').status_code,400); self.assertEqual(exchange.call_count,1)
         self.assertIn('ChannelMessage.Read.All',graph_teams.SCOPES); self.assertNotIn('Mail.',graph_teams.SCOPES)
 
+    def test_oauth_loopback_ip_redirects_to_localhost_before_starting(self):
+        with self.client.session_transaction(base_url='http://127.0.0.1:5000') as session:
+            session['user_id'] = self.user_id
+            session['user_email'] = 'integrations@example.com'
+        with patch.dict(application.app.config, {
+            'MICROSOFT_CLIENT_ID': 'client',
+            'MICROSOFT_CLIENT_SECRET': 'secret',
+            'MICROSOFT_TEAMS_REDIRECT_URI': None,
+        }), patch.object(application.teams_oauth, 'authorize_redirect') as begin:
+            response = self.client.get(
+                '/integrations/teams/connect',
+                base_url='http://127.0.0.1:5000',
+            )
+        self.assertEqual(response.location, 'http://localhost:5000/integrations/teams/connect')
+        begin.assert_not_called()
+
+    def test_oauth_callback_logs_exchange_or_profile_errors(self):
+        with self.client.session_transaction() as session:
+            session['teams_connect_user'] = self.user_id
+        with patch.object(application.teams_oauth, 'authorize_access_token', side_effect=ValueError('token exchange failed')), \
+                patch.object(application.app.logger, 'exception') as log_exception:
+            response = self.client.get('/auth/teams/callback')
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.location.endswith('/integrations'))
+        log_exception.assert_called_once_with('Microsoft Teams OAuth callback failed')
+
+    def test_oauth_callback_explains_invalid_client_without_exposing_provider_details(self):
+        with self.client.session_transaction() as session:
+            session['teams_connect_user'] = self.user_id
+        error = application.OAuthError(error='invalid_client', description='sensitive provider response')
+        with patch.object(application.teams_oauth, 'authorize_access_token', side_effect=error):
+            self.client.get('/auth/teams/callback')
+        with self.client.session_transaction() as session:
+            message = ' '.join(text for _, text in session['_flashes'])
+        self.assertIn('secret value, not its ID', message)
+        self.assertNotIn('sensitive provider response', message)
+
 
 if __name__ == '__main__': unittest.main()
