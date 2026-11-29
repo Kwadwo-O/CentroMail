@@ -11,6 +11,44 @@ import test_integrations as fixtures
 class MailProtocolTests(unittest.TestCase):
     config={'account_id':'a'*12,'email':'mail@example.com','password':'test-password','imap_host':'imap.example.com','imap_port':993,'imap_security':'ssl','smtp_host':'smtp.example.com','smtp_port':587,'smtp_security':'starttls','folders':{'inbox':'INBOX','sent':'Sent','trash':'Trash','archive':'Archive'}}
 
+    def test_outlook_promotion_scan_uses_newsletter_headers_and_limits_recent_inbox_messages(self):
+        promotional = {
+            'id': 'newsletter',
+            'internetMessageHeaders': [{'name': 'List-Unsubscribe', 'value': '<https://example.com/unsubscribe>'}],
+            'flag': {'flagStatus': 'notFlagged'},
+            'importance': 'normal',
+        }
+        protected = {
+            'id': 'flagged-newsletter',
+            'internetMessageHeaders': [{'name': 'List-Id', 'value': 'offers.example.com'}],
+            'flag': {'flagStatus': 'flagged'},
+            'importance': 'normal',
+        }
+        first_page = {
+            'value': [promotional, {'id': 'personal', 'internetMessageHeaders': []}],
+            '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?$skip=2',
+        }
+        second_page = {'value': [protected]}
+        with patch.object(graph_mail, 'request', side_effect=[first_page, second_page]) as request:
+            found = graph_mail.scan_promotions('token', self.config, max_messages=3)
+
+        self.assertEqual(found, [graph_mail.message_id(self.config, 'newsletter')])
+        first_params = request.call_args_list[0].kwargs['params']
+        self.assertEqual(first_params['$top'], 3)
+        self.assertIn('internetMessageHeaders', first_params['$select'])
+        self.assertEqual(request.call_args_list[1].args[2], '/me/mailFolders/inbox/messages?$skip=2')
+        self.assertIsNone(request.call_args_list[1].kwargs['params'])
+
+    def test_outlook_promotion_headers_are_case_insensitive_and_protect_important_mail(self):
+        self.assertTrue(graph_mail.is_promotional({
+            'internetMessageHeaders': [{'name': 'PRECEDENCE', 'value': 'bulk'}],
+            'importance': 'normal',
+        }))
+        self.assertFalse(graph_mail.is_promotional({
+            'internetMessageHeaders': [{'name': 'List-Unsubscribe', 'value': '<mailto:stop@example.com>'}],
+            'importance': 'high',
+        }))
+
     def test_imap_lazy_page_fetches_only_25_headers_and_preserves_flags(self):
         with patch.object(email_providers,'imap_connect') as connect:
             client=connect.return_value.__enter__.return_value

@@ -37,13 +37,15 @@ function parseSender(message) {
     const progressFill = document.querySelector('#cleanup-progress-fill');
     const progressCount = document.querySelector('#cleanup-progress-count');
     const elapsedLabel = document.querySelector('#cleanup-elapsed');
+    const providerName = button.dataset.provider === 'microsoft' ? 'Outlook' : 'Gmail';
+    const trashFolderName = providerName === 'Outlook' ? 'Outlook Deleted Items' : 'Gmail Trash';
     const stateKey = `centromail-cleanup:${button.dataset.account}`;
     const setStatus = message => { status.textContent = message; };
     const showReconnect = message => {
         status.replaceChildren(document.createTextNode(`${message} `));
         const reconnect = document.createElement('a');
         reconnect.href = button.dataset.reconnectUrl;
-        reconnect.textContent = 'Reconnect Gmail';
+        reconnect.textContent = `Reconnect ${providerName}`;
         status.append(reconnect);
     };
     const saveState = state => sessionStorage.setItem(stateKey, JSON.stringify(state));
@@ -75,11 +77,11 @@ function parseSender(message) {
             data = await readJson(response);
             if (!data.retryable || attempt >= 3) break;
             const delay = 1000 * (2 ** attempt);
-            setStatus(`Gmail is temporarily limiting requests. Retrying in ${delay / 1000} seconds…`);
+            setStatus(`${providerName} is temporarily limiting requests. Retrying in ${delay / 1000} seconds…`);
             await new Promise(resolve => window.setTimeout(resolve, delay));
         }
         if (data.refresh_required) {
-            setStatus('Gmail access expired. Reconnecting to Gmail…');
+            setStatus(`${providerName} access expired. Reconnecting…`);
             const refreshResponse = await fetch(button.dataset.refreshUrl, {
                 method: 'POST',
                 headers: {
@@ -97,19 +99,19 @@ function parseSender(message) {
                     error.handled = true;
                     throw error;
                 }
-                throw new Error(refreshData.error || 'Could not reconnect to Gmail.');
+                throw new Error(refreshData.error || `Could not reconnect to ${providerName}.`);
             }
-            setStatus('Gmail reconnected. Continuing the scan…');
+            setStatus(`${providerName} reconnected. Continuing the scan…`);
             response = await fetch(url, {
                 ...options,
                 headers: {Accept: 'application/json', ...options.headers},
                 credentials: 'same-origin'
             });
             data = await readJson(response);
-            if (data.refresh_required) throw new Error('Gmail access expired again. Please try the scan once more.');
+            if (data.refresh_required) throw new Error(`${providerName} access expired again. Please try the scan once more.`);
         }
         if (!response.ok) {
-            if (data.retryable) throw new Error(data.error || 'Gmail is still limiting requests. Please retry the scan shortly.');
+            if (data.retryable) throw new Error(data.error || `${providerName} is still limiting requests. Please retry the scan shortly.`);
             if (data.reconnect) {
                 showReconnect(data.error);
                 const error = new Error(data.error);
@@ -349,7 +351,7 @@ function parseSender(message) {
         const elapsedTimer = window.setInterval(updateElapsed, 1000);
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
-        setStatus(resume ? 'Resuming promotional email scan…' : 'Scanning Gmail promotions…');
+        setStatus(resume ? 'Resuming promotional email scan…' : `Scanning ${providerName} promotions…`);
         progress.hidden = false;
         progressTrack.classList.add('is-indeterminate');
         progressTrack.setAttribute('aria-valuetext', state.messageIds ? 'Checking promotional emails' : 'Finding promotional emails');
@@ -458,7 +460,7 @@ function parseSender(message) {
 
     trashAll.addEventListener('click', async () => {
         const messageIds = [...selectedIds];
-        if (!messageIds.length || !window.confirm(`Move ${messageIds.length} promotional emails to Gmail Trash? They will also disappear from your CentroMail inbox.`)) return;
+        if (!messageIds.length || !window.confirm(`Move ${messageIds.length} promotional emails to ${trashFolderName}? They will also disappear from your CentroMail inbox.`)) return;
 
         cleanupBusy = true;
         renderSenderGroups();
@@ -467,10 +469,10 @@ function parseSender(message) {
         button.disabled = true;
         progress.hidden = false;
         progressTrack.classList.add('is-indeterminate');
-        progressTrack.setAttribute('aria-valuetext', 'Moving messages to Gmail Trash');
+        progressTrack.setAttribute('aria-valuetext', `Moving messages to ${trashFolderName}`);
         progressFill.style.width = '';
-        progressCount.textContent = `Moving ${messageIds.length} messages to Gmail Trash. Please wait…`;
-        setStatus(`Moving ${messageIds.length} messages to Gmail Trash…`);
+        progressCount.textContent = `Moving ${messageIds.length} messages to ${trashFolderName}. Please wait…`;
+        setStatus(`Moving ${messageIds.length} messages to ${trashFolderName}…`);
         const body = new URLSearchParams({
             account: button.dataset.account,
             action: 'trash',
@@ -504,13 +506,13 @@ function parseSender(message) {
             progressTrack.removeAttribute('aria-valuetext');
             progressTrack.setAttribute('aria-valuenow', '100');
             progressFill.style.width = '100%';
-            progressCount.textContent = `Moved ${data.trashed} of ${messageIds.length} messages to Gmail Trash.`;
-            setStatus(`${data.trashed} message${data.trashed === 1 ? '' : 's'} moved to Gmail Trash. They are now in Gmail Trash and removed from your CentroMail inbox.${data.skipped ? ` ${data.skipped} message${data.skipped === 1 ? '' : 's'} were no longer eligible and were skipped.` : ''}`);
+            progressCount.textContent = `Moved ${data.trashed} of ${messageIds.length} messages to ${trashFolderName}.`;
+            setStatus(`${data.trashed} message${data.trashed === 1 ? '' : 's'} moved to ${trashFolderName} and removed from your CentroMail inbox.${data.skipped ? ` ${data.skipped} message${data.skipped === 1 ? '' : 's'} were no longer eligible and were skipped.` : ''}`);
         } catch (error) {
             progressTrack.classList.remove('is-indeterminate');
             progressTrack.setAttribute('aria-valuetext', 'Trash status could not be confirmed');
-            progressCount.textContent = 'Could not confirm the move. Check Gmail Trash before trying again.';
-            if (!error.handled) setStatus(error.message || 'Could not move emails to Trash. Check Gmail Trash before trying again.');
+            progressCount.textContent = `Could not confirm the move. Check ${trashFolderName} before trying again.`;
+            if (!error.handled) setStatus(error.message || `Could not move emails to Trash. Check ${trashFolderName} before trying again.`);
         } finally {
             cleanupBusy = false;
             trashAll.disabled = false;

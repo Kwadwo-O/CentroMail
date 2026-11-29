@@ -6,6 +6,7 @@ import requests
 
 BASE='https://graph.microsoft.com/v1.0'
 FOLDERS={'inbox':'inbox','sent':'sentitems','drafts':'drafts','trash':'deleteditems','spam':'junkemail','archive':'archive'}
+PROMOTION_SCAN_LIMIT = 500
 
 
 def request(token,method,path,params=None,payload=None):
@@ -13,6 +14,91 @@ def request(token,method,path,params=None,payload=None):
     if 300 <= response.status_code < 400: raise RuntimeError('Microsoft returned an unexpected redirect.')
     response.raise_for_status()
     return response.json() if response.content else {}
+
+
+def is_promotional(item, inbox_id=None):
+    headers = item.get('internetMessageHeaders', [])
+    if not isinstance(headers, list):
+        headers = []
+    values = {
+        header.get('name', '').lower(): str(header.get('value', '')).strip().lower()
+        for header in headers
+        if isinstance(header, dict) and isinstance(header.get('name'), str)
+    }
+    precedence = values.get('precedence', '')
+    promotional_headers = any(values.get(name) for name in ('list-unsubscribe', 'list-id'))
+    promotional_precedence = any(value in {'bulk', 'list'} for value in precedence.split())
+    flag = item.get('flag')
+    flagged = isinstance(flag, dict) and flag.get('flagStatus') == 'flagged'
+    high_importance = item.get('importance') == 'high'
+    wrong_folder = inbox_id is not None and item.get('parentFolderId') != inbox_id
+    return (promotional_headers or promotional_precedence) and not (flagged or high_importance or wrong_folder)
+
+
+def scan_promotions(token, config, max_messages=PROMOTION_SCAN_LIMIT):
+    if isinstance(max_messages, bool) or not isinstance(max_messages, int) or max_messages < 0:
+        raise ValueError('max_messages must be a non-negative integer')
+    if max_messages == 0:
+        return []
+    max_messages = min(max_messages, PROMOTION_SCAN_LIMIT)
+
+    path = '/me/mailFolders/inbox/messages'
+    params = {
+        '$top': min(100, max_messages),
+        '$select': 'id,receivedDateTime,internetMessageHeaders,flag,importance',
+        '$orderby': 'receivedDateTime desc',
+    }
+    visited = set()
+    identifiers = []
+    scanned = 0
+    inbox_url_path = '/v1.0/me/mailFolders/inbox/messages'
+    while path and scanned < max_messages:
+        if path in visited:
+            raise ValueError('Repeated Outlook promotional scan page.')
+        visited.add(path)
+        data = request(token, 'GET', path, params=params)
+        params = None
+        messages = data.get('value', [])
+        if not isinstance(messages, list):
+            raise ValueError('Outlook returned an invalid message list.')
+        for item in messages:
+            if scanned >= max_messages:
+                break
+            scanned += 1
+            if isinstance(item, dict) and isinstance(item.get('id'), str) and is_promotional(item):
+                identifiers.append(message_id(config, item['id']))
+
+        next_url = data.get('@odata.nextLink')
+        if not next_url or scanned >= max_messages:
+            break
+        parsed = urlparse(next_url)
+        if (parsed.scheme != 'https' or parsed.netloc != 'graph.microsoft.com'
+                or parsed.path != inbox_url_path or parsed.fragment or not parsed.query):
+            raise ValueError('Invalid Outlook promotional scan page.')
+        path = parsed.path[len('/v1.0'):] + '?' + parsed.query
+
+    return identifiers
+
+
+def promotion_folder_id(token):
+    folder = request(token, 'GET', '/me/mailFolders/inbox', params={'$select': 'id'})
+    folder_id = folder.get('id')
+    if not isinstance(folder_id, str) or not folder_id:
+        raise ValueError('Outlook returned an invalid Inbox.')
+    return folder_id
+
+
+def promotion_detail(token, config, identifier):
+    encoded_id = raw_id(config, identifier)
+    item = request(
+        token,
+        'GET',
+        '/me/messages/' + encoded_id,
+        params={'$select': 'id,from,subject,bodyPreview,receivedDateTime,flag,importance,parentFolderId,internetMessageHeaders'},
+    )
+    if not isinstance(item, dict) or not isinstance(item.get('id'), str):
+        raise ValueError('Outlook returned an invalid message.')
+    return item
 
 
 def encode(value):

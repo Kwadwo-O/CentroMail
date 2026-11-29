@@ -3,6 +3,7 @@
 from unittest.mock import Mock, patch
 
 import app as application
+import graph_mail
 from smart_cleanup import GMAIL_BASE, scan_promotions
 from test_integrations import IntegrationFixture
 
@@ -16,6 +17,23 @@ class PromotionScannerTests(IntegrationFixture):
                 self.user_id,
                 {"access_token": "primary-token", "expires_at": application.time.time() + 3600},
             )
+
+    def save_outlook_account(self):
+        account_id = "a" * 12
+        account_key = f"email:microsoft:{account_id}"
+        config = {
+            "kind": "microsoft",
+            "name": "Outlook",
+            "email": "outlook@example.com",
+            "account_id": account_id,
+            "token": {
+                "access_token": "outlook-token",
+                "expires_at": application.time.time() + 3600,
+            },
+        }
+        with application.app.app_context():
+            application.save_integration(self.user_id, account_key, config)
+        return account_key, config
 
     def test_scanner_paginates_and_uses_exclusion_query_and_cap(self):
         first = Mock()
@@ -91,6 +109,90 @@ class PromotionScannerTests(IntegrationFixture):
         self.assertEqual(response.json["message_ids"], ["gm-secondary-raw-id"])
         scan.assert_called_once_with("secondary-token")
 
+    def test_outlook_scan_returns_scoped_ids_and_page_supports_marketing_headers(self):
+        account_key, config = self.save_outlook_account()
+        scoped_id = graph_mail.message_id(config, "raw-outlook-id")
+        with patch.object(application.graph_mail, "scan_promotions", return_value=[scoped_id]) as scan:
+            response = self.client.get(f"/api/cleanup/promotions?account={account_key}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {"count": 1, "message_ids": [scoped_id]})
+        scan.assert_called_once_with("outlook-token", config)
+
+        page = self.client.get(f"/cleanup?account={account_key}")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"List-Unsubscribe", page.data)
+        self.assertIn(b"Outlook Deleted Items", page.data)
+        self.assertIn(b'data-provider="microsoft"', page.data)
+
+    def test_outlook_details_preview_only_newsletters_still_in_inbox(self):
+        account_key, config = self.save_outlook_account()
+        promo_id = graph_mail.message_id(config, "raw-promo")
+        flagged_id = graph_mail.message_id(config, "raw-flagged")
+        promotional = {
+            "id": "raw-promo",
+            "from": {"emailAddress": {"name": "Offers", "address": "offers@example.com"}},
+            "subject": "Weekly offers",
+            "bodyPreview": "A preview",
+            "receivedDateTime": "2026-11-18T12:00:00Z",
+            "importance": "normal",
+            "flag": {"flagStatus": "notFlagged"},
+            "parentFolderId": "inbox-folder",
+            "internetMessageHeaders": [{"name": "List-Unsubscribe", "value": "<https://example.com/stop>"}],
+        }
+        protected = {
+            **promotional,
+            "id": "raw-flagged",
+            "flag": {"flagStatus": "flagged"},
+        }
+        with (
+            patch.object(application, "microsoft_access_token", return_value="outlook-token"),
+            patch.object(application.graph_mail, "promotion_folder_id", return_value="inbox-folder"),
+            patch.object(application.graph_mail, "promotion_detail", side_effect=[promotional, protected]),
+        ):
+            response = self.client.get(
+                f"/api/cleanup/promotions/details?account={account_key}"
+                f"&message_ids={promo_id}&message_ids={flagged_id}"
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["checked"], 2)
+        self.assertEqual(len(response.json["messages"]), 1)
+        self.assertEqual(response.json["messages"][0]["id"], promo_id)
+        self.assertEqual(response.json["messages"][0]["sender"], "Offers")
+        self.assertEqual(response.json["messages"][0]["email"], "offers@example.com")
+        self.assertEqual(response.json["messages"][0]["subject"], "Weekly offers")
+
+    def test_outlook_trash_revalidates_newsletter_and_moves_it_to_deleted_items(self):
+        account_key, config = self.save_outlook_account()
+        promo_id = graph_mail.message_id(config, "raw-promo")
+        flagged_id = graph_mail.message_id(config, "raw-flagged")
+        promotional = {
+            "id": "raw-promo",
+            "parentFolderId": "inbox-folder",
+            "importance": "normal",
+            "flag": {"flagStatus": "notFlagged"},
+            "internetMessageHeaders": [{"name": "List-Id", "value": "offers.example.com"}],
+        }
+        protected = {
+            **promotional,
+            "id": "raw-flagged",
+            "flag": {"flagStatus": "flagged"},
+        }
+        with (
+            patch.object(application, "microsoft_access_token", return_value="outlook-token"),
+            patch.object(application.graph_mail, "promotion_folder_id", return_value="inbox-folder"),
+            patch.object(application.graph_mail, "promotion_detail", side_effect=[promotional, protected]),
+            patch.object(application.graph_mail, "change_messages") as move,
+        ):
+            response = self.post_form(
+                "/api/cleanup/promotions/trash",
+                {"account": account_key, "message_ids": [promo_id, flagged_id]},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json, {"trashed": 1, "skipped": 1, "ids": [promo_id]})
+        move.assert_called_once_with("outlook-token", config, [promo_id], "trash")
+
     def test_details_check_progress_and_revalidate_promotion_exclusions(self):
         promotional = {
             "id": "raw-promo",
@@ -108,13 +210,17 @@ class PromotionScannerTests(IntegrationFixture):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["checked"], 2)
-        self.assertEqual(response.json["messages"], [{
-            "id": "raw-promo",
-            "sender": "Offers <offers@example.com>",
-            "subject": "Weekly offers",
-            "date": "Nov 18, 2026",
-            "preview": "A preview",
-        }])
+        self.assertEqual(len(response.json["messages"]), 1)
+        self.assertEqual(
+            {key: response.json["messages"][0][key] for key in ("id", "sender", "subject", "date", "preview")},
+            {
+                "id": "raw-promo",
+                "sender": "Offers <offers@example.com>",
+                "subject": "Weekly offers",
+                "date": "Nov 18, 2026",
+                "preview": "A preview",
+            },
+        )
 
     def test_details_reject_foreign_account_ids(self):
         with patch.object(application, "fetch_cleanup_gmail_detail") as fetch:

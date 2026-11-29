@@ -35,32 +35,38 @@
 
     <div class="cleanup-note" role="note">
         <span class="material-symbols-rounded" aria-hidden="true">info</span>
+        {% if account.kind == 'gmail' %}
         <p>This scan checks up to 500 Gmail promotional messages and skips starred, important, spam, and trashed mail. Scanning only creates a preview; it does not change your mailbox.</p>
+        {% elif account.kind == 'microsoft' %}
+        <p>This scan checks up to 500 recent Outlook Inbox messages for newsletter and marketing headers such as List-Unsubscribe. It skips flagged and high-importance messages. Scanning only creates a preview; it does not change your mailbox.</p>
+        {% else %}
+        <p>Smart Cleanup supports Gmail and Outlook. Scanning only creates a preview; it does not change your mailbox.</p>
+        {% endif %}
     </div>
 
-    {% if account.kind != 'gmail' %}
-    <p class="cleanup-status" role="status">Promotional email scanning currently supports Gmail only. Choose a Gmail account to continue.</p>
+    {% if account.kind not in ['gmail', 'microsoft'] %}
+    <p class="cleanup-status" role="status">Promotional email scanning supports Gmail and Outlook. Choose one of those accounts to continue.</p>
     {% elif not mail_accounts %}
     <p class="cleanup-status" role="status">Connect a Gmail account before scanning promotional emails.</p>
     <a class="m3e-button m3e-button--filled" href="{{ url_for('authenticate', provider='google', connect=1) }}">Connect Gmail</a>
     {% else %}
     <div class="cleanup-actions">
-        <button class="m3e-button m3e-button--filled" id="scan-promotions" type="button" data-scan-url="{{ url_for('cleanup_promotions', account=account.key) }}" data-details-url="{{ url_for('cleanup_promotion_details', account=account.key) }}" data-trash-url="{{ url_for('cleanup_trash_promotions', account=account.key) }}" data-refresh-url="{{ url_for('cleanup_gmail_refresh', account=account.key) }}" data-reconnect-url="{{ url_for('authenticate', provider='google', connect=1, cleanup=1, account=account.key) }}" data-csrf="{{ csrf_token() }}" data-resume="{{ 'true' if request.args.get('resume') == '1' else 'false' }}" data-account="{{ account.key }}">
+        <button class="m3e-button m3e-button--filled" id="scan-promotions" type="button" data-scan-url="{{ url_for('cleanup_promotions', account=account.key) }}" data-details-url="{{ url_for('cleanup_promotion_details', account=account.key) }}" data-trash-url="{{ url_for('cleanup_trash_promotions', account=account.key) }}" data-refresh-url="{{ url_for('cleanup_gmail_refresh', account=account.key) }}" data-reconnect-url="{% if account.kind == 'microsoft' %}{{ url_for('authenticate', provider='microsoft', connect=1, cleanup=1, account=account.key) }}{% else %}{{ url_for('authenticate', provider='google', connect=1, cleanup=1, account=account.key) }}{% endif %}" data-provider="{{ account.kind }}" data-csrf="{{ csrf_token() }}" data-resume="{{ 'true' if request.args.get('resume') == '1' else 'false' }}" data-account="{{ account.key }}">
             <span class="material-symbols-rounded" aria-hidden="true">search</span>Scan promotions
         </button>
         <span class="cleanup-status" id="cleanup-status" role="status" aria-live="polite">No scan has been run yet.</span>
     </div>
     <button class="m3e-button m3e-button--tonal cleanup-trash-button" id="cleanup-trash-all" type="button" hidden>
-        <span class="material-symbols-rounded" aria-hidden="true">delete</span>Move selected to Trash
+        <span class="material-symbols-rounded" aria-hidden="true">delete</span>Move selected to {% if account.kind == 'microsoft' %}Deleted Items{% else %}Trash{% endif %}
     </button>
-    <p class="cleanup-trash-note">Selected messages will be moved to Gmail Trash and removed from your CentroMail inbox.</p>
+    <p class="cleanup-trash-note">Selected messages will be moved to {% if account.kind == 'microsoft' %}Outlook Deleted Items{% else %}Gmail Trash{% endif %} and removed from your CentroMail inbox.</p>
     <div class="cleanup-progress" id="cleanup-progress" hidden>
         <div class="cleanup-progress-track" role="progressbar" aria-label="Promotional email scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <span id="cleanup-progress-fill"></span>
         </div>
         <span id="cleanup-progress-count" aria-live="polite">Finding promotional emails…</span>
         <span id="cleanup-elapsed" aria-live="off">Elapsed 00:00</span>
-        <p>Scan time depends on the number of promotional messages and Gmail's response time.</p>
+        <p>Scan time depends on the number of promotional messages and {{ 'Outlook' if account.kind == 'microsoft' else 'Gmail' }}'s response time.</p>
     </div>
     <div class="cleanup-results" id="cleanup-results" hidden>
         <h2>Preview</h2>

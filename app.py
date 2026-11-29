@@ -103,6 +103,11 @@ microsoft = oauth.register(name="microsoft", client_id=app.config["MICROSOFT_CLI
     authorize_url=f"https://login.microsoftonline.com/{microsoft_tenant}/oauth2/v2.0/authorize",
     access_token_url=f"https://login.microsoftonline.com/{microsoft_tenant}/oauth2/v2.0/token",
     client_kwargs={"scope":"offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/Mail.Send", "default_timeout":(5,20)})
+microsoft_login = oauth.register(name="microsoft_login", client_id=app.config["MICROSOFT_CLIENT_ID"],
+    client_secret=app.config["MICROSOFT_CLIENT_SECRET"],
+    authorize_url=f"https://login.microsoftonline.com/{microsoft_tenant}/oauth2/v2.0/authorize",
+    access_token_url=f"https://login.microsoftonline.com/{microsoft_tenant}/oauth2/v2.0/token",
+    client_kwargs={"scope":"https://graph.microsoft.com/User.Read", "default_timeout":(5,20)})
 teams_oauth = oauth.register(name='teams', client_id=app.config['MICROSOFT_CLIENT_ID'],
     client_secret=app.config['MICROSOFT_CLIENT_SECRET'],
     authorize_url=f'https://login.microsoftonline.com/{microsoft_tenant}/oauth2/v2.0/authorize',
@@ -324,7 +329,7 @@ PROTECTED_ENDPOINTS = {
     "disconnect_telegram_route", "connect_whatsapp_route", "test_whatsapp_route",
     "disconnect_whatsapp_route", "connect_discord_route", "test_discord_route",
     "disconnect_discord_route", "connect_social_route", "test_social_route",
-    "disconnect_social_route", "integration_messages", "connect_email", "disconnect_email", "microsoft_callback",
+    "disconnect_social_route", "integration_messages", "connect_email", "disconnect_email",
     "telegram_chat_route", "telegram_photo_route", "telegram_media_route",
     "telegram_message_action_route",
     "teams_connect", "teams_callback", "teams_disconnect", "teams_conversations", "teams_messages",
@@ -412,10 +417,10 @@ def active_email_account(user, accounts=None):
     return selected
 
 
-def microsoft_access_token(account):
+def microsoft_access_token(account, *, force_refresh=False):
     config = account["config"]
     token = config["token"]
-    if token.get("access_token") and token.get("expires_at",0) > time.time()+60:
+    if not force_refresh and token.get("access_token") and token.get("expires_at",0) > time.time()+60:
         return token["access_token"]
     if not token.get("refresh_token"):
         raise RuntimeError("Reconnect Microsoft to refresh access.")
@@ -637,25 +642,29 @@ def gmail_error_message(error):
     return "Gmail could not be loaded right now. Please try again."
 
 
-def gmail_cleanup_http_error(error, action):
+def gmail_cleanup_http_error(error, action, provider="Gmail"):
     status = gmail_error_status(error)
     reason = gmail_error_reason(error)
     if status == 401:
-        return jsonify(error="Gmail access expired.", refresh_required=True), 401
+        return jsonify(error=f"{provider} access expired.", refresh_required=True), 401
     if status == 429 or (
         status == 403
         and any(term in reason for term in ("quota", "ratelimit", "rate_limit", "limit exceeded"))
     ):
         return jsonify(
-            error="Gmail is temporarily limiting requests. CentroMail will retry this scan.",
+            error=f"{provider} is temporarily limiting requests. CentroMail will retry this scan.",
             retryable=True,
         ), 429
     if status == 403 and any(term in reason for term in ("insufficient", "forbidden", "unauthorized")):
         return jsonify(
-            error=f"Gmail denied {action} because the connected account is missing permission.",
+            error=f"{provider} denied {action} because the connected account is missing permission.",
             reconnect=True,
         ), 403
-    return jsonify(error=gmail_error_message(error)), status or 502
+    if provider == "Gmail":
+        message = gmail_error_message(error)
+    else:
+        message = f"Outlook could not complete {action}. Please try again."
+    return jsonify(error=message), status or 502
 
 
 def fetch_cleanup_gmail_detail(headers, message_id):
@@ -3076,7 +3085,60 @@ def disconnect_email():
 
 @app.get('/auth/microsoft/callback')
 def microsoft_callback():
-    if session.pop("microsoft_connect_user",None)!=g.user["id"]:
+    if session.pop("microsoft_login", False):
+        if request.args.get("error"):
+            flash("Microsoft sign-in was cancelled or denied. Please try again.", "error")
+            return redirect(url_for("login"))
+        if not app.config["MICROSOFT_CLIENT_ID"] or not app.config["MICROSOFT_CLIENT_SECRET"]:
+            flash("Microsoft sign-in is not configured. Check the OAuth setup and try again.", "error")
+            return redirect(url_for("login"))
+        try:
+            token = microsoft_login.authorize_access_token()
+            profile = graph_mail.request(
+                token["access_token"],
+                "GET",
+                "/me",
+                params={"$select": "mail,userPrincipalName,displayName"},
+            )
+            if not isinstance(profile, dict):
+                raise ValueError("Microsoft returned an invalid profile.")
+            profile_email = profile.get("mail") or profile.get("userPrincipalName", "")
+            if not isinstance(profile_email, str):
+                raise ValueError("Microsoft did not return an email address.")
+            email = normalize_email(profile_email)
+            if not valid_email(email):
+                raise ValueError("Microsoft did not return a valid email address.")
+        except (OAuthError, requests.RequestException,
+                ValueError, KeyError, RuntimeError) as error:
+            app.logger.exception("Microsoft sign-in failed")
+            flash("Microsoft could not be connected. Check the OAuth setup and try again.", "error")
+            return redirect(url_for("login"))
+
+        user = find_user(email)
+        if user is None:
+            name = profile.get("displayName")
+            name = name.strip()[:100] if isinstance(name, str) else ""
+            db = get_db()
+            try:
+                db.execute(
+                    "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+                    (name or email, email, generate_password_hash(secrets.token_urlsafe(32))),
+                )
+                db.commit()
+            except sqlite3.IntegrityError:
+                db.rollback()
+            user = find_user(email)
+        if user is None:
+            flash("Could not create or find the Microsoft account. Please try again.", "error")
+            return redirect(url_for("login"))
+
+        sign_in(user)
+        return redirect(url_for("dashboard"))
+
+    connect_user = session.pop("microsoft_connect_user", None)
+    cleanup_return = session.pop("microsoft_cleanup_return", False)
+    cleanup_account = session.pop("microsoft_cleanup_account", "")
+    if g.user is None or connect_user != g.user["id"]:
         abort(400)
     try:
         token=microsoft.authorize_access_token()
@@ -3088,8 +3150,14 @@ def microsoft_callback():
         save_integration(g.user["id"],key,{"kind":"microsoft","name":"Microsoft Outlook","email":email,"account_id":account_id,"token":token})
         session["mail_account"]=key
     except (OAuthError,requests.RequestException,ValueError,KeyError,RuntimeError):
+        app.logger.exception("Microsoft Outlook connection failed")
         flash("Microsoft could not be connected. Check the OAuth setup and try again.","error")
-    else: flash("Microsoft Outlook connected.","success")
+        if cleanup_return:
+            return redirect(url_for("cleanup", account=cleanup_account, resume=1))
+    else:
+        flash("Microsoft Outlook connected.","success")
+        if cleanup_return:
+            return redirect(url_for("cleanup", account=cleanup_account or key, resume=1))
     return redirect(url_for('integrations'))
 
 
@@ -3815,22 +3883,38 @@ def authenticate(provider):
             flash("Could not connect to Google. Please try signing in again.", "error")
             return redirect(url_for('login'))
 
-    if g.user is None:
-        flash("Sign in to CentroMail first, then connect Outlook from Integrations.", "info")
-        return redirect(url_for('login'))
     if not app.config["MICROSOFT_CLIENT_ID"] or not app.config["MICROSOFT_CLIENT_SECRET"]:
-        flash("Microsoft needs an OAuth app. Follow docs/email-provider-setup.md to configure it.","info")
-        return redirect(url_for('integrations'))
-    callback_uri=app.config["MICROSOFT_REDIRECT_URI"] or url_for('microsoft_callback',_external=True)
+        flash("Microsoft sign-in is not configured. Follow docs/email-provider-setup.md to configure it.","error")
+        return redirect(url_for('login' if g.user is None else 'integrations'))
+    callback_uri = app.config["MICROSOFT_REDIRECT_URI"]
+    if not callback_uri:
+        callback_uri = url_for("microsoft_callback", _external=True)
+        callback = urlparse(callback_uri)
+        if callback.hostname in {"localhost", "127.0.0.1", "::1"}:
+            callback_uri = f"{callback.scheme}://localhost{':' + str(callback.port) if callback.port else ''}{url_for('microsoft_callback')}"
     origin=urlparse(request.host_url); callback=urlparse(callback_uri)
     if origin.hostname in {"localhost","127.0.0.1","::1"} and callback.hostname in {"localhost","127.0.0.1","::1"} and origin.netloc!=callback.netloc:
-        return redirect(f"{callback.scheme}://{callback.netloc}{url_for('authenticate',provider='microsoft')}")
-    session["microsoft_connect_user"]=g.user["id"]
-    try:return microsoft.authorize_redirect(callback_uri)
+        options = {"connect": 1} if g.user is not None else {}
+        if request.args.get("cleanup") == "1":
+            options.update(cleanup=1, account=request.args.get("account", ""))
+        path = url_for("authenticate", provider="microsoft", **options)
+        return redirect(f"{callback.scheme}://{callback.netloc}{path}")
+    if g.user is None:
+        session["microsoft_login"] = True
+    else:
+        session["microsoft_connect_user"] = g.user["id"]
+        session["microsoft_cleanup_return"] = request.args.get("cleanup") == "1"
+        session["microsoft_cleanup_account"] = request.args.get("account", "")
+    try:
+        client = microsoft_login if g.user is None else microsoft
+        return client.authorize_redirect(callback_uri)
     except (OAuthError,requests.RequestException,ValueError):
+        session.pop("microsoft_login", None)
         session.pop("microsoft_connect_user",None)
+        session.pop("microsoft_cleanup_return", None)
+        session.pop("microsoft_cleanup_account", None)
         flash("Microsoft sign-in could not be started. Check the OAuth setup.","error")
-        return redirect(url_for('integrations'))
+        return redirect(url_for('login' if g.user is None else 'integrations'))
 
 
 
@@ -3946,150 +4030,238 @@ def cleanup():
 @app.get("/api/cleanup/promotions")
 def cleanup_promotions():
     account = active_email_account(g.user)
-
-    if account["kind"] != "gmail":
-        return jsonify(error="Promotional email scanning currently supports Gmail only."), 400
-
-    try:
-        token = get_gmail_access_token(g.user, account)
-    except requests.HTTPError:
-        return jsonify(error="Reconnect Gmail to scan promotional emails.", reconnect=True), 401
-    except requests.RequestException:
-        return jsonify(error="Could not connect to Gmail. Please try again."), 502
-
-    if not token:
-        return jsonify(error="Reconnect Gmail to scan promotional emails.", reconnect=True), 401
+    if account["kind"] not in {"gmail", "microsoft"}:
+        return jsonify(error="Promotional email scanning supports Gmail and Outlook accounts."), 400
 
     try:
-        message_ids = scan_promotions(token)
-        raw_ids = [item["id"] for item in message_ids]
-        if any(not isinstance(message_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", message_id) for message_id in raw_ids):
-            raise ValueError("Gmail returned an invalid message identifier")
-        return jsonify(count=len(raw_ids), message_ids=[gmail_message_key(account, raw_id) for raw_id in raw_ids])
+        token = (
+            get_gmail_access_token(g.user, account)
+            if account["kind"] == "gmail"
+            else microsoft_access_token(account)
+        )
     except requests.HTTPError as error:
-        return gmail_cleanup_http_error(error, "the promotional email scan")
-    except (requests.RequestException, ValueError):
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return gmail_cleanup_http_error(error, "the promotional email scan", provider)
+    except requests.RequestException:
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return jsonify(error=f"Could not connect to {provider}. Please try again."), 502
+    except RuntimeError:
+        return jsonify(error="Reconnect Outlook to scan promotional emails.", reconnect=True), 401
+    if not token:
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return jsonify(error=f"Reconnect {provider} to scan promotional emails.", reconnect=True), 401
+
+    try:
+        if account["kind"] == "gmail":
+            message_ids = scan_promotions(token)
+            raw_ids = [item["id"] for item in message_ids]
+            if any(not isinstance(message_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", message_id) for message_id in raw_ids):
+                raise ValueError("Gmail returned an invalid message identifier")
+            scoped_ids = [gmail_message_key(account, raw_id) for raw_id in raw_ids]
+        else:
+            scoped_ids = graph_mail.scan_promotions(token, account["config"])
+        return jsonify(count=len(scoped_ids), message_ids=scoped_ids)
+    except requests.HTTPError as error:
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return gmail_cleanup_http_error(error, "the promotional email scan", provider)
+    except (requests.RequestException, ValueError, RuntimeError):
         return jsonify(error="Could not scan promotional emails. Please try again."), 502
 
 
 @app.get("/api/cleanup/promotions/details")
 def cleanup_promotion_details():
     account = active_email_account(g.user)
-    if account["kind"] != "gmail":
-        return jsonify(error="Promotional email scanning currently supports Gmail only."), 400
+    if account["kind"] not in {"gmail", "microsoft"}:
+        return jsonify(error="Promotional email scanning supports Gmail and Outlook accounts."), 400
 
     identifiers = request.args.getlist("message_ids")
     if not identifiers or len(identifiers) > 50 or len(set(identifiers)) != len(identifiers):
         return jsonify(error="Provide between 1 and 50 unique message IDs."), 400
 
     try:
-        raw_ids = [gmail_raw_message_id(account, identifier) for identifier in identifiers]
+        raw_ids = (
+            [gmail_raw_message_id(account, identifier) for identifier in identifiers]
+            if account["kind"] == "gmail"
+            else [graph_mail.raw_id(account["config"], identifier) for identifier in identifiers]
+        )
     except ValueError:
-        return jsonify(error="One or more message IDs do not belong to this Gmail account."), 400
+        return jsonify(error="One or more message IDs do not belong to this email account."), 400
 
     try:
-        token = get_gmail_access_token(g.user, account)
+        token = (
+            get_gmail_access_token(g.user, account)
+            if account["kind"] == "gmail"
+            else microsoft_access_token(account)
+        )
     except requests.HTTPError as error:
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
         if gmail_error_status(error) in {401, 403}:
-            return jsonify(error="Reconnect Gmail to continue scanning.", reconnect=True), 401
-        return jsonify(error="Could not connect to Gmail. Please try again."), 502
+            return jsonify(error=f"Reconnect {provider} to continue scanning.", reconnect=True), 401
+        return jsonify(error=f"Could not connect to {provider}. Please try again."), 502
     except requests.RequestException:
-        return jsonify(error="Could not connect to Gmail. Please try again."), 502
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return jsonify(error=f"Could not connect to {provider}. Please try again."), 502
+    except RuntimeError:
+        return jsonify(error="Reconnect Outlook to continue scanning.", reconnect=True), 401
     if not token:
-        return jsonify(error="Reconnect Gmail to continue scanning.", reconnect=True), 401
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return jsonify(error=f"Reconnect {provider} to continue scanning.", reconnect=True), 401
 
-    headers = {"Authorization": "Bearer " + token}
     try:
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            details = list(executor.map(
-                lambda message_id: fetch_cleanup_gmail_detail(headers, message_id),
-                raw_ids,
-            ))
-        messages = [
-            {
-                "id": gmail_message_key(account, message["id"]),
-                "sender": message["sender"],
-                "email": message.get("email", ""),
-                "logo_url": sender_logo_url(
-                    message.get("email", "")
-                ),
-                "fallback_logo_url": sender_logo_url(
-                    message.get("email", ""),
-                    local_only=True
-                ),
-                "subject": message["subject"],
-                "date": message["date"],
-                "preview": message["preview"],
-            }
-            for message in details
-            if "CATEGORY_PROMOTIONS" in message.get("label_ids", [])
-            and not {"TRASH", "SPAM", "STARRED", "IMPORTANT"}.intersection(message.get("label_ids", []))
-        ]
+        if account["kind"] == "gmail":
+            headers = {"Authorization": "Bearer " + token}
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                details = list(executor.map(
+                    lambda message_id: fetch_cleanup_gmail_detail(headers, message_id),
+                    raw_ids,
+                ))
+            eligible = [
+                (gmail_message_key(account, message["id"]), message)
+                for message in details
+                if "CATEGORY_PROMOTIONS" in message.get("label_ids", [])
+                and not {"TRASH", "SPAM", "STARRED", "IMPORTANT"}.intersection(message.get("label_ids", []))
+            ]
+        else:
+            inbox_id = graph_mail.promotion_folder_id(token)
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                details = list(executor.map(
+                    lambda identifier: graph_mail.promotion_detail(token, account["config"], identifier),
+                    identifiers,
+                ))
+            eligible = [
+                (graph_mail.message_id(account["config"], message["id"]), message)
+                for message in details
+                if graph_mail.is_promotional(message, inbox_id)
+            ]
+
+        messages = []
+        for identifier, detail in eligible:
+            if account["kind"] == "microsoft":
+                detail = gmail_metadata_from_payload(
+                    graph_mail.metadata(account["config"], detail, "inbox"),
+                    identifier,
+                )
+            email = detail.get("email", "")
+            messages.append({
+                "id": identifier,
+                "sender": detail.get("sender", ""),
+                "email": email,
+                "logo_url": sender_logo_url(email),
+                "fallback_logo_url": sender_logo_url(email, local_only=True),
+                "subject": detail.get("subject", ""),
+                "date": detail.get("date", ""),
+                "preview": detail.get("preview", ""),
+            })
         return jsonify(checked=len(raw_ids), messages=messages)
     except requests.HTTPError as error:
-        return gmail_cleanup_http_error(error, "checking promotional messages")
-    except requests.RequestException:
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return gmail_cleanup_http_error(error, "checking promotional messages", provider)
+    except (requests.RequestException, ValueError, RuntimeError):
         return jsonify(error="Could not check promotional emails. Please try again."), 502
 
 
 @app.post("/api/cleanup/gmail/refresh")
 def cleanup_gmail_refresh():
     account = active_email_account(g.user)
-    if account["kind"] != "gmail":
-        return jsonify(error="Promotional email scanning currently supports Gmail only."), 400
+    if account["kind"] not in {"gmail", "microsoft"}:
+        return jsonify(error="Promotional email scanning supports Gmail and Outlook accounts."), 400
     try:
-        token = get_gmail_access_token(g.user, account, force_refresh=True)
+        token = (
+            get_gmail_access_token(g.user, account, force_refresh=True)
+            if account["kind"] == "gmail"
+            else microsoft_access_token(account, force_refresh=True)
+        )
+    except requests.HTTPError as error:
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return gmail_cleanup_http_error(error, "refreshing access", provider)
     except requests.RequestException:
-        return jsonify(error="Could not reconnect to Gmail. Please try again.", reconnect=True), 502
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return jsonify(error=f"Could not reconnect to {provider}. Please try again.", reconnect=True), 502
+    except RuntimeError:
+        return jsonify(error="Reconnect Outlook to continue.", reconnect=True), 401
     if not token:
-        return jsonify(error="Gmail could not refresh access. Reconnect the account to continue.", reconnect=True), 401
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return jsonify(error=f"{provider} could not refresh access. Reconnect the account to continue.", reconnect=True), 401
     return jsonify(reconnected=True)
 
 
 @app.post("/api/cleanup/promotions/trash")
 def cleanup_trash_promotions():
     account = active_email_account(g.user)
-    if account["kind"] != "gmail":
-        return jsonify(error="Promotional email cleanup currently supports Gmail only."), 400
+    if account["kind"] not in {"gmail", "microsoft"}:
+        return jsonify(error="Promotional email cleanup supports Gmail and Outlook accounts."), 400
 
     identifiers = list(dict.fromkeys(request.form.getlist("message_ids")))
     if not identifiers or len(identifiers) > 500:
         return jsonify(error="Select between 1 and 500 promotional emails."), 400
     try:
-        raw_ids = [gmail_raw_message_id(account, identifier) for identifier in identifiers]
+        raw_ids = (
+            [gmail_raw_message_id(account, identifier) for identifier in identifiers]
+            if account["kind"] == "gmail"
+            else [graph_mail.raw_id(account["config"], identifier) for identifier in identifiers]
+        )
     except ValueError:
-        return jsonify(error="One or more message IDs do not belong to this Gmail account."), 400
+        return jsonify(error="One or more message IDs do not belong to this email account."), 400
 
     try:
-        token = get_gmail_access_token(g.user, account)
+        token = (
+            get_gmail_access_token(g.user, account)
+            if account["kind"] == "gmail"
+            else microsoft_access_token(account)
+        )
         if not token:
-            return jsonify(error="Gmail access expired.", refresh_required=True), 401
-        headers = {"Authorization": "Bearer " + token}
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            details = list(executor.map(
-                lambda message_id: fetch_cleanup_gmail_detail(headers, message_id),
-                raw_ids,
-            ))
-        trash_ids = [
-            message["id"] for message in details
-            if "CATEGORY_PROMOTIONS" in message.get("label_ids", [])
-            and not {"TRASH", "SPAM", "STARRED", "IMPORTANT"}.intersection(message.get("label_ids", []))
-        ]
-        if not trash_ids:
+            provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+            return jsonify(error=f"{provider} access expired.", refresh_required=True), 401
+
+        if account["kind"] == "gmail":
+            headers = {"Authorization": "Bearer " + token}
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                details = list(executor.map(
+                    lambda message_id: fetch_cleanup_gmail_detail(headers, message_id),
+                    raw_ids,
+                ))
+            trash_ids = [
+                message["id"] for message in details
+                if "CATEGORY_PROMOTIONS" in message.get("label_ids", [])
+                and not {"TRASH", "SPAM", "STARRED", "IMPORTANT"}.intersection(message.get("label_ids", []))
+            ]
+            scoped_trash_ids = [gmail_message_key(account, raw_id) for raw_id in trash_ids]
+        else:
+            inbox_id = graph_mail.promotion_folder_id(token)
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                details = list(executor.map(
+                    lambda identifier: graph_mail.promotion_detail(token, account["config"], identifier),
+                    identifiers,
+                ))
+            scoped_trash_ids = [
+                graph_mail.message_id(account["config"], message["id"])
+                for message in details
+                if graph_mail.is_promotional(message, inbox_id)
+            ]
+        if not scoped_trash_ids:
             return jsonify(trashed=0, skipped=len(identifiers), ids=[])
 
-        response = google_requests.post(
-            "https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify",
-            headers={"Authorization": "Bearer " + token},
-            json={"ids": trash_ids, "addLabelIds": ["TRASH"], "removeLabelIds": ["INBOX"]},
-            timeout=(5, 20),
-        )
-        response.raise_for_status()
+        if account["kind"] == "gmail":
+            response = google_requests.post(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify",
+                headers={"Authorization": "Bearer " + token},
+                json={"ids": trash_ids, "addLabelIds": ["TRASH"], "removeLabelIds": ["INBOX"]},
+                timeout=(5, 20),
+            )
+            response.raise_for_status()
+        else:
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                list(executor.map(
+                    lambda identifier: graph_mail.change_messages(
+                        token, account["config"], [identifier], "trash"
+                    ),
+                    scoped_trash_ids,
+                ))
 
         db = get_db()
         db.executemany(
             "DELETE FROM gmail_cache WHERE user_id=? AND message_id=?",
-            [(g.user["id"], gmail_message_key(account, raw_id)) for raw_id in trash_ids],
+            [(g.user["id"], identifier) for identifier in scoped_trash_ids],
         )
         if account["key"] == "gmail":
             db.execute("DELETE FROM gmail_folder_pages WHERE user_id=? AND folder NOT LIKE 'gm:%'", (g.user["id"],))
@@ -4106,17 +4278,21 @@ def cleanup_trash_promotions():
             )
         db.commit()
         return jsonify(
-            trashed=len(trash_ids),
-            skipped=len(identifiers) - len(trash_ids),
-            ids=[gmail_message_key(account, raw_id) for raw_id in trash_ids],
+            trashed=len(scoped_trash_ids),
+            skipped=len(identifiers) - len(scoped_trash_ids),
+            ids=scoped_trash_ids,
         )
     except requests.HTTPError as error:
         if gmail_error_status(error) == 401:
-            return jsonify(error="Gmail access expired.", refresh_required=True), 401
-        return gmail_cleanup_http_error(error, "moving promotional messages to Trash")
-    except requests.RequestException:
+            provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+            return jsonify(error=f"{provider} access expired.", refresh_required=True), 401
+        provider = "Gmail" if account["kind"] == "gmail" else "Outlook"
+        return gmail_cleanup_http_error(error, "moving promotional messages to Trash", provider)
+    except RuntimeError:
+        return jsonify(error="Reconnect Outlook to continue.", reconnect=True), 401
+    except (requests.RequestException, ValueError):
         return jsonify(error="Could not move promotional emails to Trash. Please try again."), 502
 
 
 if __name__ == '__main__':
-    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')
+    app.run(host='localhost', debug=os.environ.get('FLASK_DEBUG') == '1')

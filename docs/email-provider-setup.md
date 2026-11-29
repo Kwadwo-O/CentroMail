@@ -46,7 +46,7 @@ The **Google Workspace / Gmail IMAP** preset is an alternative when your account
 
 1. Open [Microsoft Entra app registrations](https://entra.microsoft.com/) and create an app registration.
 2. For both personal Outlook accounts and organisations, choose **Accounts in any organisational directory and personal Microsoft accounts**. A company-only app can use its tenant ID instead.
-3. Add a **Web** redirect URI: `http://localhost:5000/auth/microsoft/callback`.
+3. Add a **Web** redirect URI: `http://localhost:5000/auth/microsoft/callback`. Use `localhost`, not `127.0.0.1`; Microsoft does not accept loopback IP addresses for this web redirect.
 4. Add Microsoft Graph **delegated** permissions: `User.Read`, `Mail.ReadWrite`, and `Mail.Send`. The OAuth request also asks for `offline_access` so the connection can refresh. Do not configure application-wide mailbox permissions for this flow.
 5. Create a client secret and copy its **value**, not its secret ID. Set these private `.env` values and restart:
 
@@ -57,9 +57,9 @@ MICROSOFT_TENANT=common
 MICROSOFT_REDIRECT_URI=http://localhost:5000/auth/microsoft/callback
 ```
 
-Use `consumers` for personal accounts only, `organizations` for organisational accounts only, or your tenant ID for a single tenant. The app registration's supported account types must match. Your organisation may require administrator consent. A Microsoft account also needs a provisioned Outlook/Exchange Online mailbox; an identity without mail cannot use Graph mail.
+Use `consumers` for personal accounts only, `organizations` for organisational accounts only, or your tenant ID for a single tenant. The app registration's supported account types must match. Your organisation may require administrator consent. A Microsoft account also needs a provisioned Outlook/Exchange Online mailbox; an identity without mail cannot use Graph mail. For local sign-in, open CentroMail at `http://localhost:5000`; the app uses the matching `localhost` callback even if you initially open it at `127.0.0.1`.
 
-Sign in to CentroMail first, then choose **Connect Microsoft** in Integrations. This adds a mailbox to the current CentroMail user; it does not create a new CentroMail login. Graph saves sent messages automatically. Exchange on-premises without Graph can use **Custom / self-hosted IMAP** only if its administrator enables IMAP and an authentication method this password connector supports.
+**Continue with Microsoft** on the CentroMail login page signs in to CentroMail and creates an account if that Microsoft email is new. After signing in, choose **Connect Microsoft** in Integrations to add an Outlook mailbox to the current CentroMail user. Both flows use the callback URI above. Graph saves sent messages automatically. Exchange on-premises without Graph can use **Custom / self-hosted IMAP** only if its administrator enables IMAP and an authentication method this password connector supports.
 
 ## IMAP/SMTP presets
 

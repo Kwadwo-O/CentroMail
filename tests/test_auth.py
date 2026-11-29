@@ -32,6 +32,7 @@ class AuthTests(unittest.TestCase):
             for key in (
                 "DATABASE", "TESTING", "SECRET_KEY", "GOOGLE_CLIENT_ID",
                 "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI",
+                "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "MICROSOFT_REDIRECT_URI",
             )
         }
         self.addCleanup(application.app.config.update, self.previous_config)
@@ -42,6 +43,9 @@ class AuthTests(unittest.TestCase):
             GOOGLE_CLIENT_ID=None,
             GOOGLE_CLIENT_SECRET=None,
             GOOGLE_REDIRECT_URI=None,
+            MICROSOFT_CLIENT_ID=None,
+            MICROSOFT_CLIENT_SECRET=None,
+            MICROSOFT_REDIRECT_URI=None,
         )
         with application.app.app_context():
             application.init_db()
@@ -478,6 +482,102 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(users[0]["email"], "person@example.com")
         self.assertEqual(users[0]["name"], "Test Person")
         self.assertNotEqual(users[0]["password"], self.password)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["user_id"], users[0]["id"])
+
+    def test_microsoft_sign_in_starts_oauth_without_an_existing_session(self):
+        application.app.config.update(
+            MICROSOFT_CLIENT_ID="test-client-id",
+            MICROSOFT_CLIENT_SECRET="test-client-secret",
+            MICROSOFT_REDIRECT_URI=None,
+        )
+        with patch.object(
+            application.microsoft_login, "authorize_redirect", return_value=application.redirect("/microsoft")
+        ) as authorize_redirect:
+            response = self.client.get("/auth/microsoft", base_url="http://localhost:5000")
+        self.assert_redirect_path(response, "/microsoft")
+        authorize_redirect.assert_called_once_with("http://localhost:5000/auth/microsoft/callback")
+        with self.client.session_transaction() as session:
+            self.assertTrue(session["microsoft_login"])
+
+    def test_microsoft_sign_in_redirects_loopback_ip_to_localhost_before_oauth(self):
+        application.app.config.update(
+            MICROSOFT_CLIENT_ID="test-client-id",
+            MICROSOFT_CLIENT_SECRET="test-client-secret",
+            MICROSOFT_REDIRECT_URI=None,
+        )
+        with patch.object(application.microsoft_login, "authorize_redirect") as authorize_redirect:
+            response = self.client.get("/auth/microsoft", base_url="http://127.0.0.1:5000")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "http://localhost:5000/auth/microsoft")
+        authorize_redirect.assert_not_called()
+        with self.client.session_transaction() as session:
+            self.assertNotIn("microsoft_login", session)
+
+    def test_microsoft_sign_in_uses_configured_callback_exactly(self):
+        application.app.config.update(
+            MICROSOFT_CLIENT_ID="test-client-id",
+            MICROSOFT_CLIENT_SECRET="test-client-secret",
+            MICROSOFT_REDIRECT_URI="https://example.test/auth/microsoft/callback",
+        )
+        with patch.object(
+            application.microsoft_login, "authorize_redirect", return_value=application.redirect("/microsoft")
+        ) as authorize_redirect:
+            response = self.client.get("/auth/microsoft")
+        self.assert_redirect_path(response, "/microsoft")
+        authorize_redirect.assert_called_once_with("https://example.test/auth/microsoft/callback")
+
+    def test_microsoft_callback_creates_and_signs_in_account(self):
+        application.app.config.update(
+            MICROSOFT_CLIENT_ID="test-client-id",
+            MICROSOFT_CLIENT_SECRET="test-client-secret",
+        )
+        with self.client.session_transaction() as session:
+            session["microsoft_login"] = True
+        with (
+            patch.object(application.microsoft_login, "authorize_access_token", return_value={"access_token": "microsoft-token"}),
+            patch.object(application.graph_mail, "request", return_value={
+                "mail": "Person@Example.com",
+                "userPrincipalName": "person@example.com",
+                "displayName": "Test Person",
+            }) as profile_request,
+        ):
+            response = self.client.get("/auth/microsoft/callback")
+        self.assert_redirect_path(response, "/dashboard")
+        users = self.users()
+        self.assertEqual(len(users), 1)
+        self.assertEqual(users[0]["email"], "person@example.com")
+        self.assertEqual(users[0]["name"], "Test Person")
+        profile_request.assert_called_once_with(
+            "microsoft-token",
+            "GET",
+            "/me",
+            params={"$select": "mail,userPrincipalName,displayName"},
+        )
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["user_id"], users[0]["id"])
+
+    def test_microsoft_callback_signs_in_existing_account_by_email(self):
+        self.register()
+        self.post("/logout", {})
+        application.app.config.update(
+            MICROSOFT_CLIENT_ID="test-client-id",
+            MICROSOFT_CLIENT_SECRET="test-client-secret",
+        )
+        with self.client.session_transaction() as session:
+            session["microsoft_login"] = True
+        with (
+            patch.object(application.microsoft_login, "authorize_access_token", return_value={"access_token": "microsoft-token"}),
+            patch.object(application.graph_mail, "request", return_value={
+                "mail": "PERSON@example.com",
+                "displayName": "Different Display Name",
+            }),
+        ):
+            response = self.client.get("/auth/microsoft/callback")
+        self.assert_redirect_path(response, "/dashboard")
+        users = self.users()
+        self.assertEqual(len(users), 1)
+        self.assertEqual(users[0]["name"], "Test Person")
         with self.client.session_transaction() as session:
             self.assertEqual(session["user_id"], users[0]["id"])
 

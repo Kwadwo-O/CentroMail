@@ -86,7 +86,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open \*\*[http://127.0.0.1:5000/login\*\*](http://127.0.0.1:5000/login**?utm_source=chatgpt.com) in your browser.
+Open **http://localhost:5000/login** in your browser.
 
 HTML templates must be served by Flask; opening `templates/login.html` directly as a file does not run the login backend or resolve its CSS links.
 
@@ -145,7 +145,7 @@ py -m venv .venv
 .\.venv\Scripts\python.exe app.py
 ```
 
-Open  **http://127.0.0.1:5000/login** in your browser.
+Open **http://localhost:5000/login** in your browser.
 
 HTML templates must be served by Flask; opening `templates/login.html` directly as a file does not run the login backend or resolve its CSS links.
 
