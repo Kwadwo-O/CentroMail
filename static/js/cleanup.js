@@ -1,3 +1,28 @@
+const totalCount = document.querySelector('#cleanup-total');
+const selectedCount = document.querySelector('#cleanup-selected-count');
+const selectAll = document.querySelector('#cleanup-select-all');
+const senderGroups = new Map();
+const selectedIds = new Set();
+
+let scanComplete = false;
+let cleanupBusy = false;
+
+function parseSender(message) {
+    const name = message.sender || 'Unknown sender';
+    const email = String(message.email || '')
+        .trim()
+        .toLowerCase();
+    const domain = email.includes('@')
+        ? email.split('@')[1]
+        : '';
+
+    return {
+        name,
+        email,
+        domain
+    };
+}
+
 (() => {
     const button = document.querySelector('#scan-promotions');
     if (!button) return;
@@ -105,25 +130,205 @@
             ? `Checked ${checked} of ${total} emails (${percent}%)`
             : 'No promotional emails to check (100%)';
     };
+
+    function updateSelection() {
+        const total = [...senderGroups.values()]
+            .reduce(
+                (sum, group) => sum + group.messages.length,
+
+                0
+            );
+
+        totalCount.textContent = total;
+
+        selectedCount.textContent = selectedIds.size;
+
+        trashAll.hidden = !scanComplete || total === 0;
+
+        trashAll.disabled = cleanupBusy || !scanComplete || selectedIds.size === 0;
+
+        selectAll.disabled = cleanupBusy || !scanComplete || total === 0;
+
+        selectAll.textContent = total > 0 && selectedIds.size === total ? 'Deselect all' : 'Select all';
+    }
+
+    function renderSenderGroups() {
+        list.replaceChildren();
+
+        const groups = [...senderGroups.values()].sort((a, b) => b.messages.length - a.messages.length);
+
+        for (const group of groups) {
+            const card = document.createElement('div');
+            card.className = 'cleanup-sender-card';
+
+            // Checkbox
+            const checkbox = document.createElement('input');
+
+            checkbox.type = 'checkbox';
+            checkbox.className = 'cleanup-checkbox';
+            checkbox.disabled = !scanComplete || cleanupBusy
+
+            checkbox.setAttribute(
+                'aria-label', `Select emails from ${group.name}`
+            );
+
+            checkbox.checked = group.messages.every(
+                message => selectedIds.has(message.id)
+            );
+
+            checkbox.indeterminate = !checkbox.checked && group.messages.some(
+                message => selectedIds.has(message.id)
+            );
+
+            // Sender Logo
+            const avatar = document.createElement('div');
+
+            avatar.className = 'cleanup-sender-avatar';
+
+            const initial = group.name.charAt(0).toUpperCase();
+
+            avatar.textContent = initial;
+
+            const logoUrl = group.logo || group.fallbackLogo;
+
+            if (logoUrl) {
+
+                const logo = document.createElement('img');
+
+                logo.className = 'cleanup-brand-logo';
+                logo.alt = '';
+                logo.loading = 'eager';
+
+                let fallbackAttempted = false;
+
+                logo.addEventListener('load', () => {
+                    logo.style.display = 'block';
+                    avatar.replaceChildren(logo);
+                });
+
+                logo.addEventListener('error', () => {
+
+                    if (
+                        !fallbackAttempted &&
+                        group.fallbackLogo &&
+                        group.fallbackLogo !== logoUrl
+                    ) {
+                        fallbackAttempted = true;
+                        logo.src = group.fallbackLogo;
+
+                    } else {
+                        avatar.textContent = initial;
+                    }
+
+                });
+
+                logo.style.display = 'none';
+
+                avatar.appendChild(logo);
+
+                logo.src = logoUrl;
+            }
+
+            // Sender Information
+            const info = document.createElement('div');
+            info.className = 'cleanup-sender-info';
+
+            const name = document.createElement('strong');
+            name.textContent = group.name;
+
+            const email = document.createElement('span');
+            email.textContent = group.email;
+
+            const count = document.createElement('span');
+
+            count.textContent = `${group.messages.length} promotional emails`;
+            info.append(name, email, count);
+
+            // Expandable messages preview
+            const details = document.createElement('details');
+            details.className = 'cleanup-sender-preview';
+
+            const summary = document.createElement('summary');
+
+            summary.textContent = 'Preview emails';
+
+            details.append(summary);
+
+            for (const message of group.messages) {
+                const item = document.createElement('div');
+
+                item.className = 'cleanup-preview-item';
+
+                const subject = document.createElement('strong');
+                subject.textContent = message.subject || '(No subject)';
+
+                const preview = document.createElement('p');
+                preview.textContent = message.preview || '';
+
+                const date = document.createElement('small');
+                date.textContent = message.date || '';
+
+                item.append(subject, preview, date);
+
+                details.append(item);
+            }
+
+            // Checkbox selection logic
+            checkbox.addEventListener('change', () => {
+
+                for (const message of group.messages) {
+                    if (checkbox.checked) {
+                        selectedIds.add(message.id);
+                    } else {
+                        selectedIds.delete(message.id);
+                    }
+                }
+
+                updateSelection();
+            });
+
+            const header = document.createElement('div');
+            header.className = 'cleanup-sender-header';
+
+            header.append(checkbox, avatar, info);
+
+            card.append(header, details);
+
+            list.append(card);
+        }
+
+        updateSelection()
+    }
+
     const addMessages = messages => {
         for (const message of messages) {
-            const row = document.createElement('tr');
-            const sender = document.createElement('td');
-            const subject = document.createElement('td');
-            const date = document.createElement('td');
-            const subjectText = document.createElement('strong');
-            const preview = document.createElement('span');
+            const sender = parseSender(message);
 
-            row.dataset.messageId = message.id;
-            sender.textContent = message.sender || 'Unknown sender';
-            subjectText.textContent = message.subject || '(No subject)';
-            preview.textContent = message.preview || '';
-            preview.className = 'cleanup-preview-text';
-            subject.append(subjectText, preview);
-            date.textContent = message.date || 'Unknown date';
-            row.append(sender, subject, date);
-            list.append(row);
+            const key = sender.email || `unknown:${message.id}`;
+
+            if (!senderGroups.has(key)) {
+                senderGroups.set(key, {
+                    name: sender.name,
+                    email: sender.email,
+                    domain: sender.domain,
+                    logo: message.logo_url,
+                    fallbackLogo: message.fallback_logo_url,
+                    messages: []
+                });
+            }
+
+            const group = senderGroups.get(key);
+
+            const alreadyExists = group.messages.some(
+                item => item.id === message.id
+            );
+
+            if (!alreadyExists) {
+                group.messages.push(message);
+            }
         }
+
+        renderSenderGroups();
     };
     const formatElapsed = milliseconds => {
         const seconds = Math.floor(milliseconds / 1000);
@@ -150,7 +355,12 @@
         progressTrack.setAttribute('aria-valuetext', state.messageIds ? 'Checking promotional emails' : 'Finding promotional emails');
         progressFill.style.width = '';
         progressCount.textContent = state.messageIds ? 'Resuming scan…' : 'Finding promotional emails…';
+        scanComplete = false;
+        senderGroups.clear();
+        selectedIds.clear();
+
         list.replaceChildren();
+
         addMessages(state.messages || []);
         if (state.messageIds) {
             updateProgress(state.checked, state.messageIds.length);
@@ -197,12 +407,28 @@
                 setStatus(`Checking promotional emails: ${state.checked} of ${total} (${Math.round(state.checked * 100 / total)}%).`);
             }
 
-            empty.hidden = list.children.length !== 0;
+            const totalMessages = [...senderGroups.values()]
+                .reduce(
+                    (sum, group) => sum + group.messages.length,
+                    0
+                );
+
+            empty.hidden = totalMessages !== 0;
+
             results.hidden = false;
-            setStatus(`Scan finished in ${formatElapsed(Date.now() - startedAt)}. Checked ${total} emails; ${list.children.length} matched the promotion rules. Nothing has been changed.`);
+
+            setStatus(
+                `Scan finished in ${formatElapsed(Date.now() - startedAt)}. ` +
+                `Checked ${total} emails; found ${totalMessages} promotions ` +
+                `from ${senderGroups.size} senders. Nothing has been changed.`
+            );
+
             completed = true;
-            trashAll.hidden = list.children.length === 0;
+            scanComplete = true;
+
+            renderSenderGroups();
         } catch (error) {
+            console.error(error);
             if (!error.handled) {
                 setStatus(`Scan stopped after ${formatElapsed(Date.now() - startedAt)}. ${error.message || 'Could not scan promotional emails.'}`);
             }
@@ -217,11 +443,25 @@
     };
 
     button.addEventListener('click', () => scan(false));
+    selectAll.addEventListener('click', () => {
+        const allMessages = [...senderGroups.values()].flatMap(group => group.messages);
+        const everythingSelected = allMessages.length > 0
+            && allMessages.every(message => selectedIds.has(message.id));
+
+        selectedIds.clear();
+        if (!everythingSelected) {
+            for (const message of allMessages) selectedIds.add(message.id);
+        }
+        renderSenderGroups();
+    });
     if (button.dataset.resume === 'true' && loadState()) scan(true);
 
     trashAll.addEventListener('click', async () => {
-        const messageIds = [...list.querySelectorAll('tr[data-message-id]')].map(row => row.dataset.messageId);
+        const messageIds = [...selectedIds];
         if (!messageIds.length || !window.confirm(`Move ${messageIds.length} promotional emails to Gmail Trash? They will also disappear from your CentroMail inbox.`)) return;
+
+        cleanupBusy = true;
+        renderSenderGroups();
 
         trashAll.disabled = true;
         button.disabled = true;
@@ -245,11 +485,20 @@
                 body
             });
             const moved = new Set(data.ids || []);
-            list.querySelectorAll('tr[data-message-id]').forEach(row => {
-                if (moved.has(row.dataset.messageId)) row.remove();
-            });
-            empty.hidden = list.children.length !== 0;
+
+            for (const [key, group] of senderGroups) {
+                group.messages = group.messages.filter(
+                    message => !moved.has(message.id)
+                );
+
+                if (group.messages.length === 0) {
+                    senderGroups.delete(key);
+                }
+            }
+            selectedIds.clear();
+            renderSenderGroups();
             trashAll.hidden = list.children.length === 0;
+            empty.hidden = list.children.length !== 0;
             sessionStorage.removeItem(stateKey);
             progressTrack.classList.remove('is-indeterminate');
             progressTrack.removeAttribute('aria-valuetext');
@@ -263,8 +512,10 @@
             progressCount.textContent = 'Could not confirm the move. Check Gmail Trash before trying again.';
             if (!error.handled) setStatus(error.message || 'Could not move emails to Trash. Check Gmail Trash before trying again.');
         } finally {
+            cleanupBusy = false;
             trashAll.disabled = false;
             button.disabled = false;
+            renderSenderGroups();
         }
     });
 })();

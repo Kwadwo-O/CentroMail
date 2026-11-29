@@ -72,7 +72,7 @@ app.config.update(
     GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID"),
     GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET"),
     GOOGLE_REDIRECT_URI=os.environ.get("GOOGLE_REDIRECT_URI"),
-    CDN_PUBLIC_KEY=os.environ.get("CDN_PUBLIC_KEY"),
+    CDN_PUBLIC_KEY=os.environ.get("CDN_PUBLIC_KEY") or os.environ.get("LOGO_PUBLIC_API"),
 )
 oauth = OAuth(app)
 google = oauth.register(
@@ -4009,6 +4009,14 @@ def cleanup_promotion_details():
             {
                 "id": gmail_message_key(account, message["id"]),
                 "sender": message["sender"],
+                "email": message.get("email", ""),
+                "logo_url": sender_logo_url(
+                    message.get("email", "")
+                ),
+                "fallback_logo_url": sender_logo_url(
+                    message.get("email", ""),
+                    local_only=True
+                ),
                 "subject": message["subject"],
                 "date": message["date"],
                 "preview": message["preview"],

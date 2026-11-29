@@ -51,7 +51,7 @@
         <span class="cleanup-status" id="cleanup-status" role="status" aria-live="polite">No scan has been run yet.</span>
     </div>
     <button class="m3e-button m3e-button--tonal cleanup-trash-button" id="cleanup-trash-all" type="button" hidden>
-        <span class="material-symbols-rounded" aria-hidden="true">delete</span>Move all to Trash
+        <span class="material-symbols-rounded" aria-hidden="true">delete</span>Move selected to Trash
     </button>
     <p class="cleanup-trash-note">Selected messages will be moved to Gmail Trash and removed from your CentroMail inbox.</p>
     <div class="cleanup-progress" id="cleanup-progress" hidden>
@@ -64,14 +64,27 @@
     </div>
     <div class="cleanup-results" id="cleanup-results" hidden>
         <h2>Preview</h2>
-        <div class="cleanup-table-wrap">
-            <table>
-                <thead>
-                    <tr><th scope="col">Sender</th><th scope="col">Subject and preview</th><th scope="col">Date</th></tr>
-                </thead>
-                <tbody id="cleanup-message-list"></tbody>
-            </table>
+        <div class="cleanup-summary">
+            <div class="cleanup-stat">
+                <span>Promotions found!</span>
+                <strong id="cleanup-total">0</strong>
+            </div>
+
+            <div class="cleanup-stat">
+                <span>Emails selected</span>
+                <strong id="cleanup-selected-count">0</strong>
+            </div>
         </div>
+
+        <div class="cleanup-list-heading">
+            <h3>Grouped by sender</h3>
+
+            <button id="cleanup-select-all" class="m3e-button m3e-button--text" type="button">
+                Select all
+            </button>
+        </div>
+
+        <div id="cleanup-message-list" class="cleanup-sender-list"></div>
         <p class="cleanup-empty" id="cleanup-empty" hidden>No promotional messages matched the scan.</p>
     </div>
     {% endif %}
